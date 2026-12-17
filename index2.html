@@ -2297,13 +2297,21 @@ body { margin: 0; color: #f2f4ff; }
   content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
   background:conic-gradient(#0a0c1fb0 calc(var(--cd,0) * 1turn),#0000 0);
 }
-/* D-pad as a thumb stick: the whole round well is the touch area and the cross tilts toward the thumb */
+/* D-pad as a thumb stick: the whole round well is the touch area; the cross (not the well) tilts toward the thumb */
 .room-on .wr-dpad.room-stick {touch-action:none;perspective:260px}
 .room-on .wr-dpad.room-stick:before {pointer-events:auto}
 .room-on .wr-dpad.room-stick > button {touch-action:none}
-.wr-dpad.room-stick-on {transform:rotateY(calc(var(--tx,0) * 16deg)) rotateX(calc(var(--ty,0) * -16deg)) translate(calc(var(--tx,0) * 4px),calc(var(--ty,0) * 4px))}
-.wr-dpad.room-stick {transition:transform .12s ease-out}
-.wr-dpad.room-stick-on {transition:none}
+/* only the black cross rocks; the round well stays put. Each piece pivots on the cross centre so they move as one */
+.wr-dpad.room-stick > :not(.room-cap) {transition:transform .12s ease-out}
+.wr-dpad.room-stick-on > :not(.room-cap) {
+  transition:none;
+  transform:translate(calc(var(--tx,0) * 4px),calc(var(--ty,0) * 4px)) rotateY(calc(var(--tx,0) * 18deg)) rotateX(calc(var(--ty,0) * -18deg));
+}
+.wr-dpad.room-stick > .wr-d-up {transform-origin:50% 150%}
+.wr-dpad.room-stick > .wr-d-down {transform-origin:50% -50%}
+.wr-dpad.room-stick > .wr-d-left {transform-origin:150% 50%}
+.wr-dpad.room-stick > .wr-d-right {transform-origin:-50% 50%}
+.wr-dpad.room-stick > .wr-d-mid {transform-origin:50% 50%}
 /* START glows when the ultimate is ready */
 .room-on .wr-pill.room-ready {
   background:linear-gradient(#ffe48a,#ff9d2e);
