@@ -2267,113 +2267,46 @@ body { margin: 0; color: #f2f4ff; }
 .room-score {right:2%;color:#ffe37d;}
 .room-note {top:32%;left:50%;transform:translateX(-50%);font-size:1.05em;color:#ffe98a;}
 .room-note:empty {display:none}
-/* ---- practice-room controls: mobile action-game layout ----
-   left  : a round virtual stick (drag ◀ ▶ to walk, push up to jump); keyboards use A D / ← → and W / ↑
-   right : a big round 普攻 button with 技能 / 跳躍 / 大招 on an arc around it
-   技能 shows a cooldown sweep, 大招 a charge ring that glows when full. */
-.room-keys {
-  --gap:clamp(5px,1.5cqw,12px);
-  --atk:clamp(50px,14.5cqw,88px);
-  --sm:clamp(34px,9.4cqw,58px);
-  --ult:clamp(40px,11.2cqw,68px);
-  --mv:clamp(34px,9cqw,56px);
-  position:absolute;inset:0;pointer-events:none;
+/* ---- practice-room controls live on the handheld itself ----
+   D-pad ← → walk, ↑ jump, ↓ ultimate; A attack, B skill (keyboards: A D / ← →, W / ↑, J, K, L).
+   Nothing is drawn over the play field; the shell shows what each button does while a room is active. */
+.room-keys {display:none}
+.room-cap {
+  display:none;position:absolute;pointer-events:none;white-space:nowrap;
+  font:900 11px/1 "Microsoft JhengHei","PingFang TC",sans-serif;font-style:normal;letter-spacing:.04em;
+  color:#fff;background:#2b3358;padding:3px 6px;border-radius:999px;
+  box-shadow:0 1px 0 #0006,inset 0 1px #ffffff30;
 }
-.room-keys button {
-  --ring:#9fb6d8;--core:#1b2a4a;
-  position:absolute;display:grid;place-items:center;align-content:center;gap:1px;
-  padding:0;min-width:0;border:0;border-radius:50%;
-  color:#fff;line-height:1;
-  background:radial-gradient(circle at 50% 30%,color-mix(in srgb,var(--ring) 46%,var(--core)),var(--core) 70%);
-  box-shadow:inset 0 0 0 2px var(--ring),inset 0 -4px 0 #0005,inset 0 3px 0 #ffffff30,0 3px 0 #050b1d,0 4px 10px #0007;
-  opacity:.93;
-  transition:transform .06s,filter .06s,opacity .15s;
+.room-on .room-cap {display:block}
+/* A / B: a pill under the letter */
+.room-cap-a,.room-cap-b {top:calc(100% + 30px);left:50%;transform:translateX(-50%)}
+.room-cap-a {background:#a3233f}
+.room-cap-b {background:#5b3a8f}
+/* D-pad: captions in the empty corners of the cross */
+.room-cap-move {left:-12px;top:-4px;background:#2b3358}
+.room-cap-up {right:-12px;top:-4px;background:#1d5a8a}
+.room-cap-down {right:-12px;bottom:0;background:#7a4314;display:block}
+.room-on .room-cap-down {display:flex}
+.room-cap-down {flex-direction:column;align-items:center;gap:3px}
+.room-pips {display:flex;gap:2px}
+.room-pips i {width:6px;height:4px;border-radius:1px;background:#00000066}
+.room-pips i.on {background:#ffd84d;box-shadow:0 0 3px #ffd84d}
+:not(.room-on) > .wr-dpad .room-cap-down {display:none}
+/* B shows the skill cooldown as a dark sweep */
+.room-on .wr-round[data-act=b] {position:relative}
+.room-on .wr-round[data-act=b]::after {
+  content:"";position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  background:conic-gradient(#0a0c1fb0 calc(var(--cd,0) * 1turn),#0000 0);
 }
-.room-keys button:before {content:"";position:absolute;inset:-6px;border-radius:50%}   /* bigger touch target */
-.room-keys button b {position:relative;z-index:2;font-size:clamp(11px,3.1cqw,17px);letter-spacing:.04em}
-.room-keys kbd {
-  position:absolute;z-index:3;right:-2px;top:-2px;
-  min-width:1.5em;padding:.16em .3em;border-radius:4px;
-  font:900 clamp(8px,1.9cqw,11px)/1 Consolas,monospace;
-  color:#0c1430;background:var(--ring);box-shadow:0 1px 0 #0008;
+/* ↓ glows when the ultimate is ready */
+.room-on .wr-d-down.room-ready {
+  background:linear-gradient(#ffe48a,#ff9d2e);
+  box-shadow:0 0 0 2px #fff3b0,0 0 14px #ffb43a;
+  animation:room-ult-ready .9s ease-in-out infinite;
 }
-.room-keys button:active,.room-keys button.is-down {transform:scale(.92);filter:brightness(1.35);opacity:1}
-
-/* move: round virtual stick (touch). Hidden with a mouse: keyboards walk with A D / ← → and jump with W / ↑ */
-.room-keys [data-room-act=left],.room-keys [data-room-act=right] {display:none}
-.room-stick {
-  --size:clamp(70px,19cqw,124px);
-  position:absolute;left:var(--gap);bottom:var(--gap);
-  width:var(--size);height:var(--size);border-radius:50%;
-  pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;
-  background:
-    radial-gradient(circle,#0000 52%,#ffffff14 53% 56%,#0000 57%),
-    radial-gradient(circle at 50% 38%,#2a3d66b3,#0b1430c7 70%);
-  box-shadow:inset 0 0 0 2px #ffffff40,inset 0 0 18px #0008,0 3px 10px #0007;
-  opacity:.82;transition:opacity .15s;
-}
-.room-stick:before {   /* direction hints */
-  content:'◀　　▶';position:absolute;inset:0;display:grid;place-items:center;
-  font:900 clamp(9px,2.4cqw,14px)/1 sans-serif;letter-spacing:.1em;color:#ffffff59;white-space:pre;
-}
-.room-stick:after {content:'▲';position:absolute;top:8%;left:50%;transform:translateX(-50%);font:900 clamp(8px,2cqw,12px)/1 sans-serif;color:#ffffff59}
-.room-stick-knob {
-  position:absolute;left:27%;top:27%;width:46%;height:46%;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle at 38% 32%,#ffffff,#e8f6ff 30%,#9fc6e8 62%,#5d7fae);
-  box-shadow:0 0 0 2px #ffffffa8,0 0 14px #bfe6ff99,0 4px 8px #0008;
-  transition:transform .12s ease-out;
-}
-.room-stick.is-active {opacity:1}
-.room-stick.is-active .room-stick-knob {transition:none;box-shadow:0 0 0 2px #fff,0 0 20px #d6f0ff,0 4px 8px #0008}
-@media (hover:hover) and (pointer:fine) {.room-stick {display:none}}
-/* attack: the big thumb button */
-.room-keys [data-room-act=attack] {
-  width:var(--atk);height:var(--atk);right:var(--gap);bottom:var(--gap);
-  --ring:#ffe08a;--core:#b4561c;
-  box-shadow:inset 0 0 0 3px var(--ring),inset 0 -6px 0 #0005,inset 0 4px 0 #fff5,0 4px 0 #3a1608,0 6px 14px #000a;
-}
-.room-keys [data-room-act=attack] b {font-size:clamp(14px,4cqw,22px);text-shadow:0 2px #5a2008}
-/* skill: left of attack */
-.room-keys [data-room-act=skill] {
-  width:var(--sm);height:var(--sm);
-  right:calc(var(--gap) + var(--atk) + var(--gap));bottom:var(--gap);
-  --ring:#d4b2ff;--core:#4b2d86;
-}
-/* jump: above attack */
-.room-keys [data-room-act=jump] {
-  width:var(--sm);height:var(--sm);
-  right:calc(var(--gap) + (var(--atk) - var(--sm)) / 2);bottom:calc(var(--gap) + var(--atk) + var(--gap));
-  --ring:#9fdcff;--core:#1d4f84;
-}
-/* ultimate: on the diagonal between them */
-.room-keys [data-room-act=ultimate] {
-  width:var(--ult);height:var(--ult);
-  right:calc(var(--gap) + var(--atk) * .86 + var(--gap));bottom:calc(var(--gap) + var(--atk) * .86 + var(--gap));
-  --ring:#ffcf5a;--core:#6a3417;color:#ffe9a8;
-}
-/* cooldown sweep on 技能 */
-.room-keys [data-room-act=skill]:after {
-  content:"";position:absolute;inset:0;z-index:1;border-radius:50%;pointer-events:none;
-  background:conic-gradient(#060a1ccc calc(var(--cd,0) * 1turn),#0000 0);
-}
-.room-keys .cooling {filter:saturate(.45)}
-.room-keys .cooling b {font-size:clamp(10px,2.6cqw,14px)}
-/* charge ring on 大招 */
-.room-keys [data-room-act=ultimate]:after {
-  content:"";position:absolute;inset:-4px;z-index:1;border-radius:50%;pointer-events:none;
-  background:conic-gradient(#ffd84d calc(var(--charge,0) * 1turn),#ffffff1f 0);
-  -webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 4px),#000 calc(100% - 3px));
-          mask:radial-gradient(farthest-side,#0000 calc(100% - 4px),#000 calc(100% - 3px));
-}
-.room-keys .room-meter {display:none}
-.room-keys .full {--core:#c0451a;color:#fff;opacity:1;animation:room-ult-ready .9s ease-in-out infinite}
-@keyframes room-ult-ready {
-  50% {box-shadow:inset 0 0 0 2px #fff6b8,0 0 0 4px #ffcf5a88,0 0 18px #ffb43a;filter:brightness(1.2)}
-}
-@media (prefers-reduced-motion:reduce) {.room-keys .full {animation:none}}
-/* keyboard hints only where there is a keyboard and room for them */
-@media (hover:none) {.room-keys kbd {display:none}}
-@container(max-width:430px) {.room-keys kbd {display:none}}
+.room-on .wr-d-down.room-ready::after {border-top-color:#5a2400;opacity:1}
+@keyframes room-ult-ready {50% {filter:brightness(1.25);box-shadow:0 0 0 3px #fff3b0,0 0 20px #ffb43a}}
+@media (prefers-reduced-motion:reduce) {.room-on .wr-d-down.room-ready {animation:none}}
 .wr-screen .zh-island .home-banner {padding-top:1.3cqw}
 .wr-screen .zh-island .home-logo {
   font-size:clamp(18px,5.7cqw,42px);
@@ -2420,6 +2353,21 @@ body { margin: 0; color: #f2f4ff; }
 .party-picker canvas {display:block;width:100%;max-width:100%;min-width:0}
 .party-picker p {font-size:13px;color:#bdcff1}
 @media(max-width:430px) {.room-ui .party-picker{padding:8px}.party-picker div{gap:3px}.room-ui .party-picker div button{padding-inline:1px}}
+
+/* phones: a slightly shorter screen leaves the shell room to breathe, like a real handheld */
+@media (max-width:999px) {
+  .wr-panel {height:clamp(250px,calc(100dvh - 344px - min(540px,100vw - 24px) * .5625),410px)}
+}
+@media (max-width:999px) and (min-height:780px) {
+  .wr-dpad {width:112px;height:112px;margin-top:24px}
+  .wr-ab {margin-top:24px}
+  .wr-round {width:56px;height:56px}
+}
+@media (max-width:999px) and (max-height:822px) {
+  .wr-panel {height:clamp(244px,calc(100dvh - 322px - min(540px,100vw - 24px) * .5625),380px)}
+}
+@media (max-width:999px) and (max-height:710px) {.wr-panel {height:244px}}
+@media (min-width:365px) and (max-width:420px) and (max-height:710px) {.wr-panel {height:240px}}
 
 </style>
   </head>
@@ -14062,7 +14010,6 @@ WR.rooms = (() => {
   const E = WR.engine;
   const { R,h,WorldCanvas } = WR.ui;
   const MAX = 5, REST = 7, COOLDOWN = 3;
-  const HOME_X = 124, MIN_X = 66;   // hero rest spot / left limit, clear of the on-screen move pad
   const foes = {
     english: ['slime','typoBat','glitchShroom','paperPhantom','synonymCrow','scrollBeetle'],
     chinese: ['paperPhantom','slime','scrollBeetle','typoBat','glitchShroom'],
@@ -14226,8 +14173,8 @@ WR.rooms = (() => {
       if(!w.enemy.visible && r.clock>=r.respawn) spawn(w);
       let dir=Number(r.pressed.has('right'))-Number(r.pressed.has('left'));
       if(!dir && r.stride>r.clock)dir=r.direction;
-      if(auto && Math.abs(hero.cx-HOME_X)>3)dir=Math.sign(HOME_X-hero.cx);
-      hero.cx=WR.util.clamp(hero.cx+dir*dt*178,MIN_X,258);
+      if(auto && Math.abs(hero.cx-100)>3)dir=Math.sign(100-hero.cx);
+      hero.cx=WR.util.clamp(hero.cx+dir*dt*178,41,258);
       w.speed=auto?46:dir?68:0;
       if(r.jump){
         if(r.jump>=r.clock) jump(w);
@@ -14277,47 +14224,6 @@ WR.rooms = (() => {
       return b;
     });
     const skill=buttons[4], big=buttons[5], cooldown=skill.querySelector('b');
-    // Round virtual stick for touch: drag left / right to walk, push up to jump.
-    // (Keyboards use A D / ← → to walk and W / ↑ to jump; the stick is hidden where there is a mouse.)
-    const stick=document.createElement('div');
-    stick.className='room-stick';
-    stick.setAttribute('role','group');
-    stick.setAttribute('aria-label','移動搖桿：左右拖曳移動，往上推跳躍');
-    stick.innerHTML='<i class="room-stick-knob"></i>';
-    dock.prepend(stick);
-    const knob=stick.firstChild;
-    let stickId=null, stickDir=0, stickUp=false;
-    function steer(dir) {
-      if(dir===stickDir)return;
-      if(stickDir)release(w,stickDir<0?'left':'right');
-      stickDir=dir;
-      if(dir)run(dir<0?'left':'right',true);
-    }
-    function stickMove(e) {
-      const b=stick.getBoundingClientRect(), R=b.width/2;
-      let dx=e.clientX-b.left-R, dy=e.clientY-b.top-R;
-      const len=Math.hypot(dx,dy), max=R*.62;
-      if(len>max){dx*=max/len;dy*=max/len;}
-      knob.style.transform='translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px)';
-      steer(dx>R*.22?1:dx<-R*.22?-1:0);
-      if(dy<-R*.42 && !stickUp){stickUp=true;run('jump');}
-      else if(dy>-R*.2)stickUp=false;
-    }
-    function stickEnd() {
-      stickId=null;stickUp=false;steer(0);
-      knob.style.transform='';stick.classList.remove('is-active');
-    }
-    stick.addEventListener('pointerdown',e=>{
-      if(e.button!==0||!enabled())return;
-      e.preventDefault();
-      stickId=e.pointerId;
-      try{stick.setPointerCapture(e.pointerId);}catch{}
-      stick.classList.add('is-active');
-      stickMove(e);
-    });
-    stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)stickMove(e);});
-    for(const t of ['pointerup','pointercancel','lostpointercapture'])
-      stick.addEventListener(t,e=>{if(e.pointerId===stickId)stickEnd();});
     const meter=document.createElement('span');
     meter.className='room-meter';
     for(let i=0;i<MAX;i++)meter.appendChild(document.createElement('i'));
@@ -14382,7 +14288,8 @@ WR.rooms = (() => {
       const auto=automatic(r);
       const cd=Math.ceil(p.cooldown*10);
       const label=r.messageUntil>r.clock?r.message:'';
-      const state=[auto,cd,label,p.kills,p.charge].join('/');
+      const on=enabled();
+      const state=[auto,cd,label,p.kills,p.charge,on].join('/');
       if(state===prev)return;
       prev=state;
       mode.setAttribute('aria-pressed',String(auto));
@@ -14392,14 +14299,65 @@ WR.rooms = (() => {
       skill.classList.toggle('cooling',cd>0);
       skill.style.setProperty('--cd',(p.cooldown/COOLDOWN).toFixed(3));
       big.style.setProperty('--charge',(p.charge/MAX).toFixed(3));
+      shell?.classList.toggle('room-on',on);
+      padB?.style.setProperty('--cd',on?(p.cooldown/COOLDOWN).toFixed(3):'0');
+      padDown?.classList.toggle('room-ready',on&&p.charge===MAX);
+      if(pips)[...pips.children].forEach((seg,i)=>seg.classList.toggle('on',i<p.charge));
       big.classList.toggle('full',p.charge===MAX);
       big.title='大招 (L) · '+p.charge+' / '+MAX;
       big.setAttribute('aria-label',big.title);
       [...meter.children].forEach((seg,i)=>seg.classList.toggle('filled',i<p.charge));
       note.textContent=label;
     };
-    r.update();
     const run=(a,held=false)=>{if(enabled()){E.unlockAudio(); command(w,a,held);}};
+    // The handheld's own D-pad and A / B buttons are the practice-room controls:
+    // ← → walk (hold), ↑ jump, ↓ ultimate, A attack, B skill. Captions on the shell show this,
+    // B shows the skill cooldown and ↓ glows when the ultimate is charged. In a quiz they go back to normal.
+    const shell=root.closest('.wr-console')||document.querySelector('.wr-console');
+    const PAD={left:'left',right:'right',up:'jump',down:'ultimate',a:'attack',b:'skill'};
+    const unpad=[], caps=[];
+    let padB=null, padDown=null, pips=null;
+    if(shell){
+      for(const [act,action] of Object.entries(PAD)){
+        const btn=shell.querySelector('[data-act="'+act+'"]');
+        if(!btn)continue;
+        if(act==='b')padB=btn;
+        if(act==='down')padDown=btn;
+        let used=false;
+        const down=e=>{
+          if(e.button!==0||!enabled())return;
+          used=true;e.preventDefault();
+          try{btn.setPointerCapture(e.pointerId);}catch{}
+          btn.classList.add('is-pressed');
+          run(action,true);
+        };
+        const up=()=>{btn.classList.remove('is-pressed');release(w,action);};
+        const click=e=>{if(used){used=false;e.stopPropagation();}};   // already handled on press
+        btn.addEventListener('pointerdown',down);
+        for(const t of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(t,up);
+        btn.addEventListener('click',click);
+        unpad.push(()=>{
+          btn.removeEventListener('pointerdown',down);
+          for(const t of ['pointerup','pointercancel','lostpointercapture'])btn.removeEventListener(t,up);
+          btn.removeEventListener('click',click);
+          btn.classList.remove('room-ready');btn.style.removeProperty('--cd');
+        });
+      }
+      const cap=(parent,cls,text)=>{
+        if(!parent)return null;
+        const c=document.createElement('em');
+        c.className='room-cap '+cls;c.textContent=text;c.setAttribute('aria-hidden','true');
+        parent.appendChild(c);caps.push(c);return c;
+      };
+      cap(shell.querySelector('.wr-ab-a'),'room-cap-a','普攻');
+      cap(shell.querySelector('.wr-ab-b'),'room-cap-b','技能');
+      const pad=shell.querySelector('.wr-dpad');
+      cap(pad,'room-cap-move','移動');
+      cap(pad,'room-cap-up','跳躍');
+      const ult=cap(pad,'room-cap-down','大招');
+      if(ult){pips=document.createElement('span');pips.className='room-pips';for(let i=0;i<MAX;i++)pips.appendChild(document.createElement('i'));ult.appendChild(pips);}
+    }
+    r.update();
     for(const btn of [...buttons,mode]){
       const a=btn.dataset.roomAct;
       btn.addEventListener('pointerdown',e=>{
@@ -14421,7 +14379,7 @@ WR.rooms = (() => {
       if(!e.repeat)run(a,true);
     }
     const keyup=e=>release(w,keys[e.key.toLowerCase()]);
-    const blur=()=>{clearInput(w);if(stickId!==null)stickEnd();};
+    const blur=()=>clearInput(w);
     window.addEventListener('keydown',keydown);
     window.addEventListener('keyup',keyup);
     window.addEventListener('blur',blur);
@@ -14433,6 +14391,7 @@ WR.rooms = (() => {
       window.removeEventListener('keyup',keyup);
       window.removeEventListener('blur',blur);
       r.picking=false;
+      unpad.forEach(f=>f());caps.forEach(c=>c.remove());shell?.classList.remove('room-on');
       bar.remove();r.update=null;r.openPicker=null;
     };
   }
@@ -14447,7 +14406,7 @@ WR.rooms = (() => {
     const root=R.useRef(null);
     R.useLayoutEffect(()=>active?bind(world,root.current):undefined,[world,active]);
     return h('div',{className:'room-stage',ref:root},
-      h(WorldCanvas,{world,tick,overlay,label:'練習房 · A D 或方向鍵移動，W 或 ↑ 跳躍，J 普攻，K 技能，L 大招'}),
+      h(WorldCanvas,{world,tick,overlay,label:'練習房 · 十字鍵 ← → 移動、↑ 跳躍、↓ 大招，A 普攻，B 技能'}),
       children);
   }
   // Hero vs. next-opponent bar shown at the top of every subject menu.
@@ -16554,7 +16513,7 @@ WR.app = (() => {
         derived.due.length > 0 && h('button', { type: 'button', className: 'wr-review', onClick: () => onReview(derived.due) }, `複習到期單字（${derived.due.length} 個該複習了）`),
         overview,
         h('p', { className: 'wr-help' }, '玩法：敵人頂著單字卡逼近，在撞上前答對就會出招。答對時會隨機使出旋風、十字斬、雷射等技能（連擊 5 / 10 / 20 必定觸發），答對累積 FEVER 能量，集滿後下一題自動發動大招。答錯的單字會在本局後段再出現，之後也會依間隔重複回來。'),
-        h('p', { className: 'wr-keys' }, '練習房：電腦用 A D 或 ← → 移動、W 或 ↑ 跳躍，J 普攻，K 技能，擊倒 5 隻後按 L 開大招；手機用左下搖桿和右下按鈕。按 START 開始闖關。'),
+        h('p', { className: 'wr-keys' }, '練習房用機身按鍵：十字鍵 ← → 移動、↑ 跳躍、↓ 大招（擊倒 5 隻後），A 普攻，B 技能。電腦也可用 A D／方向鍵、W、J、K、L。按 START 開始闖關。'),
         h('div', { className: 'wr-shells', role: 'group', 'aria-label': '掌機外殼顏色' },
           h('span', null, '外殼'),
           SHELLS.map((s) => h('button', { key: s.id, type: 'button', className: `wr-swatch wr-swatch-${s.id}${shell === s.id ? ' is-on' : ''}`, 'aria-pressed': shell === s.id, 'aria-label': s.zh, title: s.zh, onClick: () => setShell(s.id) })),
