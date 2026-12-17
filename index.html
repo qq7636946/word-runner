@@ -963,6 +963,7 @@ body { margin: 0; color: #f2f4ff; }
 .subject-menu .arch-english {--accent:#bea8ff}
 .subject-menu .arch-math {--accent:#ffcc69}
 .subject-menu canvas {width:40px;height:auto;image-rendering:pixelated}
+.subject-menu .subject-logo {display:block;width:min(100%,340px);margin:0 auto 6px;filter:drop-shadow(0 4px 0 #070e21)}
 .subject-menu b {font-size:23px;font-weight:900;letter-spacing:.1em;white-space:nowrap}
 .subject-menu small {font:bold 14px monospace;letter-spacing:.08em;color:var(--accent)}
 .subject-menu i {margin-left:auto;width:12px;height:18px;background:var(--accent);clip-path:polygon(0 0,34% 0,34% 18%,67% 18%,67% 34%,100% 34%,100% 66%,67% 66%,67% 82%,34% 82%,34% 100%,0 100%)}
@@ -974,6 +975,7 @@ body { margin: 0; color: #f2f4ff; }
   .subject-menu h1 {margin:0 0 5px;font-size:25px}
   .subject-menu a {padding:12px 16px;gap:12px}
   .subject-menu canvas {width:32px}
+  .subject-menu .subject-logo {width:min(100%,280px);margin-bottom:2px}
 }
 .wr-bezel-top .wr-map-link {position:relative;display:inline-flex;align-items:center;min-width:65px;color:#ffdf7c;letter-spacing:.07em;font-size:12px;text-decoration:none;font-weight:900;z-index:3;}
 .wr-map-link::after {content:"";position:absolute;inset:-8px -5px}
@@ -12354,91 +12356,91 @@ WR.pictures = (() => {
     bitmap.src = url;
     return bitmap;
   }
-  const views=load(sceneArt.views), realms=load(sceneArt.realms), faces=load(sceneArt.faces);
+  const views = load(sceneArt.views), realms = load(sceneArt.realms), faces = load(sceneArt.faces);
   const portraits = {
-    zero: [4,148,471,436], pike: [479,145,377,438], lilith: [872,129,419,455],
-    bastian: [1303,170,412,414], miru: [1724,121,446,463]
+    zero: [4, 148, 471, 436], pike: [479, 145, 377, 438], lilith: [872, 129, 419, 455],
+    bastian: [1303, 170, 412, 414], miru: [1724, 121, 446, 463]
   };
-  function portrait(ctx,id,x,y,size) {
+  function portrait(ctx, id, x, y, size) {
     if (!faces.naturalWidth) return;
-    const [left,top,width,height]=portraits[id];
+    const [left, top, width, height] = portraits[id];
     ctx.save();
-    ctx.imageSmoothingEnabled=true;
-    ctx.imageSmoothingQuality='high';
-    ctx.drawImage(faces,left,top,width,height,x,y,size,size);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(faces, left, top, width, height, x, y, size, size);
     ctx.restore();
   }
 
   const locations = {
-    forest:[views,0,186], chinese:[views,1,174], math:[views,2,158],
-    desert:[realms,0,159], snow:[realms,1,156], castle:[realms,2,169]
+    forest: [views, 0, 186], chinese: [views, 1, 174], math: [views, 2, 158],
+    desert: [realms, 0, 159], snow: [realms, 1, 156], castle: [realms, 2, 169]
   };
-  const DETAIL=.8, COLOR_STEP=12;   // background detail (1 = full art) and colour step per channel
+  const DETAIL = .8, COLOR_STEP = 12;   // background detail (1 = full art) and colour step per channel
   function panorama(ctx, place, t, scroll, floor) {
-    const [image,index,waterline] = locations[place];
+    const [image, index, waterline] = locations[place];
     if (!image.naturalWidth) return false;
-    const layer=memo('panorama:'+place,()=>{
-      const strip=newCanvas(512,224);
-      const g=strip.getContext('2d');
+    const layer = memo('panorama:' + place, () => {
+      const strip = newCanvas(512, 224);
+      const g = strip.getContext('2d');
       // Chunkier pixels: bake the landscape at 80% detail with fewer colour steps, then
       // blow it up without smoothing so it reads as pixel art and stays behind the action.
-      const sw=Math.round(512*DETAIL), sh=Math.round(224*DETAIL);
-      const small=newCanvas(sw,sh), s=small.getContext('2d');
-      s.imageSmoothingQuality='high';
-      s.drawImage(image,0,index*512+3,1024,506,0,0,sw,sh);
+      const sw = Math.round(512 * DETAIL), sh = Math.round(224 * DETAIL);
+      const small = newCanvas(sw, sh), s = small.getContext('2d');
+      s.imageSmoothingQuality = 'high';
+      s.drawImage(image, 0, index * 512 + 3, 1024, 506, 0, 0, sw, sh);
       try {
-        const px=s.getImageData(0,0,sw,sh), d=px.data;
-        for(let i=0;i<d.length;i+=4){
-          d[i]=Math.min(255,Math.round(d[i]/COLOR_STEP)*COLOR_STEP);
-          d[i+1]=Math.min(255,Math.round(d[i+1]/COLOR_STEP)*COLOR_STEP);
-          d[i+2]=Math.min(255,Math.round(d[i+2]/COLOR_STEP)*COLOR_STEP);
+        const px = s.getImageData(0, 0, sw, sh), d = px.data;
+        for (let i = 0; i < d.length; i += 4) {
+          d[i] = Math.min(255, Math.round(d[i] / COLOR_STEP) * COLOR_STEP);
+          d[i + 1] = Math.min(255, Math.round(d[i + 1] / COLOR_STEP) * COLOR_STEP);
+          d[i + 2] = Math.min(255, Math.round(d[i + 2] / COLOR_STEP) * COLOR_STEP);
         }
-        s.putImageData(px,0,0);
+        s.putImageData(px, 0, 0);
       } catch { /* a tainted canvas just skips the colour steps */ }
-      g.imageSmoothingEnabled=false;
-      g.drawImage(small,0,0,512,224);
-      const glow=g.createLinearGradient(0,125,0,224);
-      glow.addColorStop(0,'#0f284500');
-      glow.addColorStop(1,'#0c214673');
-      g.fillStyle=glow;
-      g.fillRect(0,125,512,99);
+      g.imageSmoothingEnabled = false;
+      g.drawImage(small, 0, 0, 512, 224);
+      const glow = g.createLinearGradient(0, 125, 0, 224);
+      glow.addColorStop(0, '#0f284500');
+      glow.addColorStop(1, '#0c214673');
+      g.fillStyle = glow;
+      g.fillRect(0, 125, 512, 99);
       return strip;
     });
     ctx.save();
-    ctx.drawImage(layer,-16-Math.round(14*Math.sin(scroll/720)),0);
-    for (let i=0;i<46;i++) {
-      const x=hash(i+22)*468;
-      const y=waterline+hash(i+57)*(222-waterline);
-      const wave=Math.sin(t*2.2+i*16);
-      ctx.fillStyle=wave>.69?'#fffad499':'#b8edff46';
-      ctx.fillRect(Math.round(x+5*wave),Math.round(y),2+Math.floor(hash(i)*9),1);
+    ctx.drawImage(layer, -16 - Math.round(14 * Math.sin(scroll / 720)), 0);
+    for (let i = 0; i < 46; i++) {
+      const x = hash(i + 22) * 468;
+      const y = waterline + hash(i + 57) * (222 - waterline);
+      const wave = Math.sin(t * 2.2 + i * 16);
+      ctx.fillStyle = wave > .69 ? '#fffad499' : '#b8edff46';
+      ctx.fillRect(Math.round(x + 5 * wave), Math.round(y), 2 + Math.floor(hash(i) * 9), 1);
     }
-    if (place==='chinese' || place==='forest' || place==='math') {
-      const cherry=place==='chinese';
-      for (let i=0;i<(cherry?28:13);i++) {
-        const x=Math.round((hash(i+119)*530+530-(scroll*.22+t*12)%530+8*Math.sin(i+t))%530)-22;
-        const y=Math.round((hash(i+91)*232+t*(9+hash(i)*20))%232)-6;
-        ctx.fillStyle=cherry?'#ff96ba':'#fff1a5';
-        ctx.fillRect(x,y,3,2);
-        ctx.fillStyle=cherry?'#fff0f5':'#fffdd6';
-        ctx.fillRect(x+(Math.sin(t*3+i)>0?2:-1),y-1,2,2);
+    if (place === 'chinese' || place === 'forest' || place === 'math') {
+      const cherry = place === 'chinese';
+      for (let i = 0; i < (cherry ? 28 : 13); i++) {
+        const x = Math.round((hash(i + 119) * 530 + 530 - (scroll * .22 + t * 12) % 530 + 8 * Math.sin(i + t)) % 530) - 22;
+        const y = Math.round((hash(i + 91) * 232 + t * (9 + hash(i) * 20)) % 232) - 6;
+        ctx.fillStyle = cherry ? '#ff96ba' : '#fff1a5';
+        ctx.fillRect(x, y, 3, 2);
+        ctx.fillStyle = cherry ? '#fff0f5' : '#fffdd6';
+        ctx.fillRect(x + (Math.sin(t * 3 + i) > 0 ? 2 : -1), y - 1, 2, 2);
       }
     }
-    if(place==='castle'||place==='snow') {
-      ctx.fillStyle='#f6f6ff';
-      for(let j=0;j<24;j++) {
-        const x=Math.round(hash(312+j)*480),y=Math.round(hash(j+451)*87);
-        if(Math.sin(j+t*1.9)>.5) ctx.fillRect(x,y,1,2);
+    if (place === 'castle' || place === 'snow') {
+      ctx.fillStyle = '#f6f6ff';
+      for (let j = 0; j < 24; j++) {
+        const x = Math.round(hash(312 + j) * 480), y = Math.round(hash(j + 451) * 87);
+        if (Math.sin(j + t * 1.9) > .5) ctx.fillRect(x, y, 1, 2);
       }
     }
-    const road=WR.vistas.roadLayer(WR.engine.themeOf(floor).decor);
-    const dx=Math.floor(scroll%road.width);
-    ctx.drawImage(road,-dx,WR.GROUND-12);
-    if(dx) ctx.drawImage(road,road.width-dx,WR.GROUND-12);
+    const road = WR.vistas.roadLayer(WR.engine.themeOf(floor).decor);
+    const dx = Math.floor(scroll % road.width);
+    ctx.drawImage(road, -dx, WR.GROUND - 12);
+    if (dx) ctx.drawImage(road, road.width - dx, WR.GROUND - 12);
     ctx.restore();
     return true;
   }
-  return {faces, portrait, panorama};
+  return { faces, portrait, panorama };
 })();
 
 
@@ -14004,6 +14006,11 @@ WR.atlas = (() => {
     },[id]);
     return h('canvas',{ref,width:16,height:14,'aria-hidden':true});
   }
+  function Logo() {
+    const ref=R.useRef(null);
+    R.useLayoutEffect(()=>{if(WR.wordmark)WR.wordmark(ref.current);},[]);
+    return h('canvas',{ref,className:'subject-logo',width:272,height:52,role:'img','aria-label':'WORD RUNNER · HEROES & MONSTERS'});
+  }
   function SubjectMenu() {
     const group=R.useRef(null);
     R.useLayoutEffect(()=>{
@@ -14025,6 +14032,7 @@ WR.atlas = (() => {
     },[]);
     return h('main',{className:'subject-menu'},
       h('nav',{ref:group,'aria-labelledby':'subject-title'},
+        h(Logo),
         h('h1',{id:'subject-title'},'選擇科目'),
         subjects.map(([id,zh,en])=>h('a',{key:id,className:'arch-'+id,href:'#'+id},
           h(Icon,{id}),h('b',null,zh),h('small',null,en),h('i',{'aria-hidden':true})))));
@@ -16387,6 +16395,18 @@ WR.app = (() => {
     ctx.fillRect(177,37+bob,126,14);
     U.pixelText(ctx,'HEROES & MONSTERS',240,40+bob,1,'#eefbff',{align:'center'});
   }
+
+  // The same wordmark, painted once for the subject menu (272x52 logical pixels).
+  function paintWordmark(canvas) {
+    const g = canvas.getContext('2d');
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(titleArt().canvas, 0, 0, 480, 59, 0, 0, 272, 33);
+    g.fillStyle = '#111833';
+    g.fillRect(73, 33, 126, 14);
+    U.pixelText(g, 'HEROES & MONSTERS', 136, 36, 1, '#eefbff', { align: 'center' });
+  }
+  WR.wordmark = paintWordmark;
 
   function BossPortrait({ kind }) {
     const ref = R.useRef(null);
