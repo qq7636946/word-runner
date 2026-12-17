@@ -11954,7 +11954,7 @@ WR.ui = (() => {
             later(() => {
               if (!w.fever.ready) return;
               E.sfx('ready');
-              w.showBanner('FEVER READY!', { sub: 'PRESS R / F', color: '#ffd23f', dur: 1.2 });
+              w.showBanner('FEVER READY!', { sub: 'NEXT WORD!', color: '#ffd23f', dur: 1.2 });
             }, 700);
           }
         }
@@ -12066,6 +12066,8 @@ WR.ui = (() => {
       syncFever();
       return true;
     }, [heroId]);
+    const autoFever = R.useRef(null);
+    autoFever.current = activateFever;
 
     // first question
     R.useEffect(() => {
@@ -12090,6 +12092,8 @@ WR.ui = (() => {
       if (frozen || finished.current) return;
       const e = w.enemy;
       if (e && e.kind === 'paperPhantom' && e.visible) e.jx = Math.round(Math.sin(Math.floor(w.t * 1.25) * 12.9898) * 12);
+      // FEVER fires by itself once the gauge is full, shortly after the next word appears
+      if (s.phase === 'asking' && w.fever.ready && !w.fever.active && w.threatT > 0.45) autoFever.current?.();
       if (s.phase === 'asking' && e && !(w.fx?.busy?.() && w.fever.active)) {
         const slow = w.fever.active ? 0.55 : 1;
         w.threatT += dt * (w.timeScale ?? 1) * slow;
@@ -12143,7 +12147,7 @@ WR.ui = (() => {
       if (a === 'select') { onToggleMute(); return true; }
       if (s.paused) { if (a === 'b') { setPaused(false); return true; } return menuAction(a, panelRef.current); }
       const cur = qs.current[s.index];
-      if (a === 'r') { activateFever(); return true; }
+      if (a === 'r') return true;   // FEVER is automatic now
       if (s.phase === 'feedback') {
         if (a === 'a') { cont(); return true; }
         if (a === 'b') { E.speak(cur.entry.word); return true; }
@@ -12204,7 +12208,7 @@ WR.ui = (() => {
   function AskPanel({ q, sel, setSel, spell, setSpell, hint, onHint, onAnswer, onSubmitSpell, fever, onFever, enemyKind }) {
     const { entry, mode } = q;
     const [tag, tagZh] = MODE_CHIP[mode];
-    const feverBtn = (fever.ready && !fever.active) ? h('button', { type: 'button', className: 'wr-fever-btn', onClick: onFever }, '★ FEVER 釋放大招', h('small', null, 'R 鍵 / F 鍵')) : null;
+    const feverBtn = null;   // FEVER activates automatically (no button)
     const head = h('div', { className: 'wr-ask-head' },
       h('span', { className: `wr-tag wr-tag-${mode}` }, tag, h('small', null, tagZh)),
       enemyKind && h('span', { className: 'wr-foe' }, zhName(enemyKind)),
@@ -12774,7 +12778,7 @@ WR.app = (() => {
           h('button', { type: 'button', className: 'wr-start', onClick: onStart }, '▶ START 開始闖關')),
         derived.due.length > 0 && h('button', { type: 'button', className: 'wr-review', onClick: () => onReview(derived.due) }, `複習到期單字（${derived.due.length} 個該複習了）`),
         overview,
-        h('p', { className: 'wr-help' }, '玩法：敵人頂著單字卡逼近，在撞上前答對就會出招。連擊 5 / 10 / 20 觸發進階招式，答對累積 FEVER 能量，集滿按 R 鍵（或 F）釋放大招。答錯的單字會在本局後段再出現，之後也會依間隔重複回來。'),
+        h('p', { className: 'wr-help' }, '玩法：敵人頂著單字卡逼近，在撞上前答對就會出招。連擊 5 / 10 / 20 觸發進階招式，答對累積 FEVER 能量，集滿後下一題自動發動大招。答錯的單字會在本局後段再出現，之後也會依間隔重複回來。'),
         h('p', { className: 'wr-keys' }, '十字鍵／方向鍵移動 · A／Enter 確定 · B 返回 · L R 切換分頁 · START 開始 · SELECT 換外殼顏色'),
         h('div', { className: 'wr-shells', role: 'group', 'aria-label': '掌機外殼顏色' },
           h('span', null, '外殼'),
