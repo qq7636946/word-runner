@@ -11813,8 +11813,10 @@ WR.ui = (() => {
 
   function duration(mode, idx, difficulty) {
     const n = mode === 'read' ? Math.max(5.5, 9.5 - idx * 0.22) : mode === 'listen' ? Math.max(7, 11.5 - idx * 0.25) : Math.max(15, 24 - idx * 0.5);
-    return difficulty === 3 ? n * 0.9 : n;
+    // spelling gets 20 s extra on top (was 15–24 s, now 35–44 s; Lv3 a bit less)
+    return (difficulty === 3 ? n * 0.9 : n) + (mode === 'spell' ? SPELL_EXTRA_S : 0);
   }
+  const SPELL_EXTRA_S = 20;
   function strHash(s) { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return Math.abs(x); }
   const POOLS = {
     1: [['slime', 'green'], ['slime', 'green'], ['slime', 'green'], ['slime', 'purple'], ['glitchShroom'], ['paperPhantom']],
