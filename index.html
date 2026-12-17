@@ -899,6 +899,40 @@ body { margin: 0; color: #f2f4ff; }
   .wr-led, .wr-fever-btn, .wr-chip-fever, .wr-opt.is-sel .wr-cursor { animation: none; }
 }
 
+/* ---------- phones: bigger game screen, compact answer feedback ---------- */
+/* thinner shell/bezel sides so the 16:9 canvas spans almost the whole phone width */
+@media (max-width: 999px), (max-height: 619px) {
+  .wr-page { padding-inline: 2px; }
+  .wr-console { padding-inline: 5px; }
+  .wr-bezel { padding-inline: 5px; }
+  .wr-power { left: 7px; }
+  .wr-panel { height: clamp(280px, calc(100dvh - 312px - min(540px, 100vw - 24px) * .5625), 440px); }
+
+  .wr-feedback { padding: 6px 8px 7px; }
+  .wr-fb-head { gap: 2px 8px; }
+  .wr-fb-mark { font-size: 15px; }
+  .wr-fb-word { font-size: 19px; }
+  .wr-fb-zh { font-size: 15px; }
+  .wr-feedback .wr-mini { min-width: 26px; height: 24px; padding: 0 6px; }
+  .wr-feedback .wr-dim { margin-top: 2px; font-size: 12.5px; line-height: 1.4; }
+  .wr-feedback .wr-example { margin-top: 5px; padding: 5px 8px; font-size: 13.5px; line-height: 1.4; }
+  .wr-feedback .wr-example span { font-size: 12px; margin-top: 1px; }
+  .wr-feedback .wr-continue { margin-top: 6px; padding: 8px 12px; font-size: 14.5px; }
+}
+@media (max-width: 999px) and (max-height: 822px) {
+  .wr-panel { height: clamp(266px, calc(100dvh - 295px - min(540px, 100vw - 24px) * .5625), 400px); }
+}
+@media (max-width: 999px) and (max-height: 710px) {
+  .wr-panel { height: 266px; }
+}
+@media (min-width: 365px) and (max-width: 420px) and (max-height: 710px) {
+  .wr-panel { height: 259px; }
+}
+/* short phones: the keyboard hint line is the first thing to go */
+@media (max-width: 999px) and (max-height: 710px) {
+  .wr-panel .wr-keys { display: none; }
+}
+
 </style>
   </head>
   <body>
