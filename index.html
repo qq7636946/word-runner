@@ -2408,6 +2408,22 @@ WR.heroArt = (() => {
     if (h.back) h.back(ctx, F, X, Y, s, t, pt, so, pose, !!o.noFx);
     U.drawSprite(ctx, F.spr, X - F.ax * s, Y - F.ay * s, s, so);
     if (h.front) h.front(ctx, F, X, Y, s, t, pt, so, pose, !!o.noFx);
+    // A few character-coloured pixel sparks make active poses read at phone size.
+    if (!o.noFx && !o.tint && (pose === 'attack' || pose === 'cast' || pose === 'ultimate')) {
+      const tip = F.pts.tip || F.pts.nib;
+      if (tip) {
+        ctx.save();
+        ctx.globalAlpha *= (o.alpha === undefined ? 0.75 : o.alpha * 0.75);
+        ctx.fillStyle = h.meta.color;
+        const px = Math.round(X + tip[0] * s), py = Math.round(Y + tip[1] * s);
+        const step = Math.floor(pt * 12) % 3;
+        ctx.fillRect(px + (3 + step * 2) * s, py - (2 + step) * s, s * 2, s);
+        ctx.fillRect(px + (1 + step) * s, py - (5 + step) * s, s, s * 2);
+        ctx.fillStyle = '#fff9df';
+        ctx.fillRect(px + (3 + step * 2) * s, py - (2 + step) * s, s, s);
+        ctx.restore();
+      }
+    }
     if (flip) ctx.restore();
   }
 
