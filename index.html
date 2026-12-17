@@ -11768,7 +11768,7 @@ WR.ui = (() => {
   // ------------------------------------------------------- game screen --
   const START_X = 440, END_X = 136, THREAT_START = 330;
   // how long the explanation stays up after a correct answer (A skips); misses wait for Continue
-  const CORRECT_READ_MS = 4500;
+  const CORRECT_READ_MS = 10000;
 
   function duration(mode, idx, difficulty) {
     const n = mode === 'read' ? Math.max(5.5, 9.5 - idx * 0.22) : mode === 'listen' ? Math.max(7, 11.5 - idx * 0.25) : Math.max(15, 24 - idx * 0.5);
