@@ -932,6 +932,10 @@ body { margin: 0; color: #f2f4ff; }
 @media (max-width: 999px) and (max-height: 710px) {
   .wr-panel .wr-keys { display: none; }
 }
+/* example sentence with its own play button (feedback card) */
+.wr-example-say { display: flex; align-items: center; gap: 8px; }
+.wr-example-txt { flex: 1; min-width: 0; margin: 0; }
+.wr-say { flex: none; align-self: center; }
 
 </style>
   </head>
@@ -11802,7 +11806,7 @@ WR.ui = (() => {
   // ------------------------------------------------------- game screen --
   const START_X = 440, END_X = 136, THREAT_START = 330;
   // how long the explanation stays up after a correct answer (A skips); misses wait for Continue
-  const CORRECT_READ_MS = 10000;
+  const CORRECT_READ_MS = 20000;
 
   function duration(mode, idx, difficulty) {
     const n = mode === 'read' ? Math.max(5.5, 9.5 - idx * 0.22) : mode === 'listen' ? Math.max(7, 11.5 - idx * 0.25) : Math.max(15, 24 - idx * 0.5);
@@ -12288,7 +12292,9 @@ WR.ui = (() => {
         h('span', { className: 'wr-fb-zh' }, entry.zh),
         h('button', { type: 'button', className: 'wr-mini', 'aria-label': `播放 ${entry.word} 發音`, onClick: () => E.speak(entry.word) }, '♪')),
       !feedback.correct && feedback.chosen && h('p', { className: 'wr-dim' }, `你選了「${feedback.chosen}」，正確答案是「${right}」`),
-      h('p', { className: 'wr-example' }, entry.example, h('span', null, entry.exampleZh)),
+      h('div', { className: 'wr-example wr-example-say' },
+        h('p', { className: 'wr-example-txt' }, entry.example, h('span', null, entry.exampleZh)),
+        h('button', { type: 'button', className: 'wr-mini wr-say', 'aria-label': '播放例句發音', title: '聽例句', onClick: () => E.speak(entry.example, 0.88) }, '♪')),
       h('button', { type: 'button', className: `wr-continue${feedback.auto ? ' is-timed' : ' is-wait'}`, onClick: onContinue, autoFocus: false },
         feedback.auto ? '▶ 繼續 (A)' : '▶ 看懂了，繼續 (A)',
         feedback.auto ? h('span', { key: feedback.at, className: 'wr-continue-bar', 'aria-hidden': 'true', style: { animationDuration: `${feedback.auto}ms` } }) : null));
