@@ -16255,6 +16255,7 @@ WR.engine = (() => {
     applyWorldFilters(ctx, w);
     if (w.peers?.size) { try { WR.net?.drawPeers(ctx, w); } catch (err) { console.warn(err); } }
     drawHero(ctx, w);
+    if (w.peers?.size) { try { WR.net?.drawSelf(ctx, w); } catch (err) { console.warn(err); } }
     layoutCard(ctx, w);
     drawCard(ctx, w);
     safeFx(w, 'front', ctx);
@@ -17572,7 +17573,7 @@ WR.atlas = (() => {
 WR.rooms = (() => {
   const E = WR.engine;
   const { R,h,WorldCanvas } = WR.ui;
-  const MAX = 5, REST = 7, COOLDOWN = 3;
+  const MAX = 5, REST = 7, ARENA_REST = 30, COOLDOWN = 3;
   const keys = {a:'left',d:'right',w:'jump',j:'attack',k:'skill',l:'ultimate',arrowleft:'left',arrowright:'right',arrowup:'jump'};
   const pad = {left:'left',right:'right',up:'jump',a:'attack',b:'skill'};   // START (console) = ultimate, wired in bind()
   const actions = ['left','right','jump','attack','skill','ultimate'];
@@ -17633,6 +17634,7 @@ WR.rooms = (() => {
     r.events.dispatchEvent(new CustomEvent('room',{detail}));
   }
   const automatic=r=>!r.locked && r.clock>=r.until;
+  const rest=r=>r.arena?ARENA_REST:REST;
   const busy=w=>!!w.fx?.busy();
   function spawn(w) {
     const r=w.lobby;
@@ -17666,10 +17668,15 @@ WR.rooms = (() => {
   }
   function cast(w,action) {
     const r=w.lobby, p=r.player, enemy=w.enemy;
-    if(busy(w)) return;
+    if(busy(w) || w.hero.override?.net) return;
     // A friend in reach (切磋 on for both) is hit instead of the monster; skill cooldown and ultimate charge are shared.
     const friend=!automatic(r) && WR.net?.peerTarget(w,action);
-    if(!friend && !enemy?.visible) return;
+    if(!friend && !enemy?.visible) {
+      // 雙人房 (no monster): A still swings in the air so the button never feels dead; B / START wait for the friend.
+      if(r.arena && action==='attack') WR.net?.swing(w,'attack');
+      else if(r.arena) hint(r,'走近朋友再出招');
+      return;
+    }
     if(action==='ultimate' && p.charge<MAX) return hint(r,'再擊倒 '+(MAX-p.charge)+' 隻');
     if(action==='skill' && p.cooldown>0) return hint(r,'技能冷卻中');
     if(action==='ultimate') p.charge=0;
@@ -17724,7 +17731,7 @@ WR.rooms = (() => {
     }else{
       if(!actions.includes(action))return;
       if(w.spar && (w.spar.stun>0 || w.spar.hitstun>0))return;
-      r.until=r.clock+REST;
+      r.until=r.clock+rest(r);
       if(action==='left'||action==='right') {
         r.direction=action==='left'?-1:1;
         r.stride=r.clock+.16;
@@ -17751,31 +17758,59 @@ WR.rooms = (() => {
     for(const a of r.pressed) release(w,a);
     r.jump=null;r.next=null;r.stride=0;
   }
+  // 雙人房: monsters leave, the 邀請方 stands on the left and the 被邀請方 on the right, both facing in.
+  function enterArena(w,arena) {
+    const r=w.lobby, hero=w.hero;
+    r.arena=arena;
+    w.fx?.clear();
+    clearInput(w);
+    w.enemy.visible=false;
+    if(w.card) w.card.visible=false;
+    hero.cx=arena.home; hero.vy=0; hero.jumpY=0;
+    hero.faceLeft=arena.home>WR.W/2;
+    w.speed=0;
+    hint(r,'朋友來了！怪物先退場');
+  }
+  function leaveArena(w) {
+    const r=w.lobby;
+    r.arena=null;
+    w.hero.cx=WR.util.clamp(w.hero.cx,41,258);
+    r.respawn=r.clock+.6;
+  }
   function tick(dt,w) {
     const r=w.lobby, p=r.player, hero=w.hero;
 
     E.step(w,dt);
     if(w._hitstop>0)return;
     r.clock+=dt;
+    const arena=WR.net?.arena?.(w) ?? null;
+    if(arena && !r.arena) enterArena(w,arena);
+    else if(!arena && r.arena) leaveArena(w);
     p.cooldown=Math.max(0,p.cooldown-dt);
-    if(r.pressed.size) r.until=r.clock+REST;
+    if(r.pressed.size) r.until=r.clock+rest(r);
     const auto=automatic(r);
     const stunned=!!w.spar && (w.spar.stun>0 || w.spar.hitstun>0);
     if(!busy(w) && !stunned){
-      if(!w.enemy.visible && r.clock>=r.respawn) spawn(w);
+      if(!w.enemy.visible && r.clock>=r.respawn && !r.arena) spawn(w);
       let dir=Number(r.pressed.has('right'))-Number(r.pressed.has('left'));
       if(!dir && r.stride>r.clock)dir=r.direction;
-      if(auto && Math.abs(hero.cx-100)>3)dir=Math.sign(100-hero.cx);
-      hero.cx=WR.util.clamp(hero.cx+dir*dt*178,41,258);
+      if(auto && !r.arena && Math.abs(hero.cx-100)>3)dir=Math.sign(100-hero.cx);
+      hero.cx=WR.util.clamp(hero.cx+dir*dt*178,41,r.arena?WR.W-41:258);
       if(dir)hero.faceLeft=dir<0;
+      else if(r.arena){ const f=WR.net?.other(); if(f && Math.abs(f.cx-hero.cx)>4) hero.faceLeft=f.cx<hero.cx; }
       else if(auto)hero.faceLeft=false;
-      w.speed=auto?46:dir?68:0;
+      w.speed=r.arena?0:auto?46:dir?68:0;   // the 雙人房 stage stands still, so both screens show the same spot
       if(r.jump){
         if(r.jump>=r.clock) jump(w);
         r.jump=null;
       }
-      hero.pose=hero.jumpY>0?'jump':dir||auto?'run':'idle';
-      if(w.enemy.visible) {
+      hero.pose=hero.jumpY>0?'jump':dir||(auto&&!r.arena)?'run':'idle';
+      if(r.arena) {
+        if(r.next) {
+          if(r.next.expires>=r.clock)cast(w,r.next.action);
+          r.next=null;
+        }else if(r.pressed.has('attack'))cast(w,'attack');
+      }else if(w.enemy.visible) {
         const e=w.enemy;
         r.age+=dt;
         e.cx=Math.max(hero.cx+Math.max(81,e.w/2+40),e.cx-(auto?79:56)*dt);
@@ -17840,17 +17875,17 @@ WR.rooms = (() => {
       const label=r.messageUntil>r.clock?r.message:'';
       const on=enabled();
       const e=w.enemy, wave=r.encounter;
-      const state=[auto,cd,label,p.kills,p.charge,on,e.qid,e.hp].join('/');
+      const state=[auto,cd,label,p.kills,p.charge,on,e.qid,e.hp,!!r.arena].join('/');
       if(state===prev)return;
       prev=state;
       mode.setAttribute('aria-pressed',String(auto));
       mode.textContent=auto?'▶ 自動':'◆ 手動';
-      score.dataset.rank=e.boss?'boss':wave.elite?'elite':'small';
-      score.children[0].textContent='⚔ 擊倒 '+p.kills;
-      score.children[1].textContent=!e.hp?(e.boss?'打倒魔王！':''):
+      score.dataset.rank=r.arena?'arena':e.boss?'boss':wave.elite?'elite':'small';
+      score.children[0].textContent=r.arena?'⚔ 雙人房':'⚔ 擊倒 '+p.kills;
+      score.children[1].textContent=r.arena?'':!e.hp?(e.boss?'打倒魔王！':''):
         e.maxHp>1?(e.boss?'魔王':wave.elite?'精英':'')+' '+e.hp+'/'+e.maxHp:'';
       score.children[2].style.setProperty('--hp',100*e.hp/e.maxHp+'%');
-      score.title=WR.monsterArt.meta[e.kind].zh+' ・ 擊倒 '+p.kills;
+      score.title=r.arena?'雙人房：怪物先退場':WR.monsterArt.meta[e.kind].zh+' ・ 擊倒 '+p.kills;
       cooldown.textContent=cd?(cd/10).toFixed(1)+'s':'技能';
       skill.classList.toggle('cooling',cd>0);
       skill.style.setProperty('--cd',(p.cooldown/COOLDOWN).toFixed(3));
@@ -18022,7 +18057,8 @@ WR.rooms = (() => {
       h(WorldCanvas,{world,tick,overlay:WR.app.drawRoomTitle,label:'練習房 · 十字鍵 ← → 移動、↑ 跳躍，A 普攻，B 技能，START 大招'}),
       active && WR.member && h(WR.member.RoomBar));
   }
-  return {create,tick,bind,snapshot,equip,savedHero,handlePad,clearInput,Stage,command,release};
+  function gain(w) { const p=w.lobby.player; p.charge=Math.min(MAX,p.charge+1); w.lobby.update?.(); }
+  return {create,tick,bind,snapshot,equip,savedHero,handlePad,clearInput,Stage,command,release,gain};
 })();
 
 
@@ -21257,6 +21293,7 @@ WR.member = (() => {
       h('div', { className: 'mb-set' }, h('span', null, '年級'),
         h('div', { className: 'mb-gradepick', role: 'group', 'aria-label': '年級' }, [1, 2, 3, 4, 5, 6].map((g) => h('button', { key: g, type: 'button', className: 'wr-mini' + (p.grade === g ? ' is-on' : ''), 'aria-pressed': p.grade === g, onClick: () => { update({ grade: g, gradeYear: WR.catalog.schoolYear(), gradeAt: Date.now() }); WR.net.publishProfile(); } }, '一二三四五六'[g - 1])))),
       toggle(p.sparLock ? '切磋（家長已鎖住）' : '切磋（同房間可以互打，不會輸）', p.spar && !p.sparLock, () => WR.net.setSpar(!p.spar), p.sparLock),
+      toggle('雙人房（朋友來了清空怪物、一人一邊）', p.arena !== false, () => { update({ arena: p.arena === false }); WR.net.publishProfile(); }),
       toggle('音效', !muted, () => { const m = !muted; setMuted(m); try { localStorage.setItem('wr-muted', m ? '1' : '0'); } catch { /* private */ } E.setMuted(m); }),
       WR.net.state.user?.google && h('div', { className: 'mb-set' }, h('span', null, '雲端存檔'), h('button', { type: 'button', className: 'wr-mini', onClick: () => syncNow(true).then(() => toast('存檔同步好了！')) }, '立即同步')),
       WR.net.state.user?.google && h('div', { className: 'mb-set' }, h('span', null, '帳號'), h('button', { type: 'button', className: 'wr-mini', onClick: () => WR.net.logout().then(() => toast('已登出。')) }, '登出')),
@@ -21391,6 +21428,8 @@ WR.net = (() => {
   const GATE = CLOUD;
   const FB = '10.12.2';
   const ROOM_MAX = 2, CODE_TTL = 10 * 60e3, HIDDEN_LEAVE = 5 * 60e3, QUIET_LEAVE = 10 * 60e3;
+  // A dropped connection only marks the player 斷線中 (m/uid/off); the room is given up after this long.
+  const GONE_MS = 2 * 60e3;
   // Friendly sparring (no defeat): design/online-gameplay.md §3.
   const SPAR = { hp: 100, hitstun: 0.25, inv: 0.6, stun: 3, rise: 3, shield: 15, regenWait: 5, regen: 20, arm: 3, flip: 5, grace: 3, slack: 20, dodge: 40,
     dmg: { attack: 10, proc: 20, skill: 30, ultimate: 50 }, reach: { attack: 72, proc: 96, skill: 180, ultimate: 999 },
@@ -21424,7 +21463,7 @@ WR.net = (() => {
   function me() {
     const p = profile();
     return { nick: WR.member?.nick() ?? '小勇者', hero: WR.rooms.savedHero('zero'), look: WR.member?.myLook?.() ?? 'boy', tier: WR.member?.rank().tier ?? 1,
-      spar: !!p.spar && !p.sparLock, st: S.st, subj: S.subj, grade: p.grade ?? 1 };
+      spar: !!p.spar && !p.sparLock, arena: p.arena !== false, st: S.st, subj: S.subj, grade: p.grade ?? 1 };
   }
 
   // ------------------------------------------------------- transports ----
@@ -21434,7 +21473,8 @@ WR.net = (() => {
     members(list) { setMembers(list); },
     event(from, type, data) { if (!blocked(from)) onEvent(from, type, data); },
     pos(uid, st) { const p = S.peers.get(uid); if (p && st) { p.tx = st.x; p.tj = st.j; p.f = st.f || 1; if (p.actT <= 0) p.pose = st.p; } },
-    closed() { if (S.room) toast('房間關閉了'); dropRoom(); },
+    closed(why) { if (S.room) toast(why === 'dropped' ? '斷線太久，先離開房間了。' : '房間關閉了'); dropRoom(); },
+    back() { lastPos = ''; posT = 0; if (S.room) toast('重新連上了！'); },
     friends(list) { S.friends = list.filter((f) => !blocked(f.uid)); changed(); },
     requests(list) { S.requests = profile().friendReqs === false ? [] : list.filter((r) => !blocked(r.uid)); changed(); },
     invites(list) {
@@ -21540,6 +21580,7 @@ WR.net = (() => {
         if (!s.val()) { if (S.room) toast('連線中斷，正在重新連線…'); return; }
         onDisconnect(status).remove();
         set(status, { on: true, room: room?.code ?? null, at: serverTimestamp() });
+        if (room) rejoin();
       }));
       if (u.isAnonymous) { cb.friends([]); cb.requests([]); cb.invites([]); return; }
       mine = mkey(u.email);
@@ -21575,14 +21616,34 @@ WR.net = (() => {
     });
     const ready = () => new Promise((resolve) => { const t = window.setInterval(() => { if (uid) { window.clearInterval(t); resolve(uid); } }, 80); });
 
+    // When the connection drops, the server marks me 斷線中 instead of deleting me (or, for the host, the whole room):
+    // a Wi-Fi hiccup after a 學科挑戰 used to close the room on both screens. Friends wait GONE_MS for me to come back.
+    function arm(base, hosting) {
+      onDisconnect(ref(db, `${base}/m/${uid}`)).update({ off: serverTimestamp() });
+      onDisconnect(ref(db, `${base}/p/${uid}`)).remove();
+      if (hosting) onDisconnect(ref(db, `${base}/ev`)).remove();
+    }
+    function unarm(base) {
+      for (const k of [`m/${uid}`, `p/${uid}`, 'ev']) onDisconnect(ref(db, `${base}/${k}`)).cancel().catch(() => {});
+    }
+    async function rejoin() {
+      const r = room;
+      const base = 'rooms/' + r.code, mine = ref(db, `${base}/m/${uid}`);
+      try {
+        const s = await get(mine);
+        if (room !== r || !s.exists()) return;   // removed while away: the members listener closes the room
+        arm(base, r.host);
+        await update(mine, { off: null });
+        cb.back();
+      } catch (err) { console.warn(err); }
+    }
     async function enter(code, info, hosting) {
       const base = 'rooms/' + code;
       const mine = ref(db, `${base}/m/${uid}`);
       await set(mine, info);
-      onDisconnect(mine).remove();
-      onDisconnect(ref(db, `${base}/p/${uid}`)).remove();
-      if (hosting) onDisconnect(ref(db, base)).remove();
+      arm(base, hosting);
       room = { code, host: hosting };
+      if (hosting) { try { localStorage.setItem('wr-net-room', code); } catch { /* private */ } }
       set(ref(db, 'status/' + uid + '/room'), code).catch(() => {});
       // Only events from now on: start after the newest key already there.
       const last = await get(query(ref(db, base + '/ev'), orderByKey(), limitToLast(1)));
@@ -21591,7 +21652,7 @@ WR.net = (() => {
       let seen = false;
       offs.push(onValue(ref(db, base + '/m'), (s) => {
         const v = s.val();
-        if (!v || !v[uid]) { if (seen) { stopRoom(); room = null; cb.closed(); } return; }
+        if (!v || !v[uid]) { if (seen) { stopRoom(); room = null; cb.closed(v ? 'dropped' : ''); } return; }
         seen = true;
         if (hosting && Object.keys(v).length >= ROOM_MAX) set(ref(db, base + '/open'), false).catch(() => {});
         cb.members(Object.entries(v).map(([id, x]) => ({ uid: id, ...x })));
@@ -21600,6 +21661,16 @@ WR.net = (() => {
       offs.push(onValue(ref(db, base + '/p'), (s) => { for (const [id, st] of Object.entries(s.val() ?? {})) if (id !== uid) cb.pos(id, st); }));
       return 'ok';
     }
+    async function leave() {
+      if (!room) return;
+      const { code, host } = room;
+      stopRoom(); room = null;
+      unarm('rooms/' + code);
+      set(ref(db, 'status/' + uid + '/room'), null).catch(() => {});
+      try { if (host) await remove(ref(db, 'rooms/' + code)); else await update(ref(db), { [`rooms/${code}/m/${uid}`]: null, [`rooms/${code}/p/${uid}`]: null }); } catch (err) { console.warn(err); }
+    }
+    // Closing or reloading the tab leaves at once (the friend sees 離開房間 right away, not after GONE_MS).
+    window.addEventListener('pagehide', () => { if (room) leave(); });
     return {
       kind: 'cloud',
       async init() { return ready(); },
@@ -21611,6 +21682,10 @@ WR.net = (() => {
       },
       async logout() { await this.leave(); await U.signOut(auth); },
       async host(code, info) {
+        // My last room, left behind by a closed tab: clear it so codes don't pile up.
+        let last = null;
+        try { last = localStorage.getItem('wr-net-room'); } catch { /* private */ }
+        if (last && last !== code) get(ref(db, `rooms/${last}/host`)).then((h) => { if (h.val() === uid && room?.code !== last) remove(ref(db, 'rooms/' + last)); }).catch(() => {});
         const old = (await get(ref(db, `rooms/${code}`))).val();
         if (old && old.host && now() - (old.at ?? 0) < 2 * CODE_TTL) return 'taken';
         await set(ref(db, `rooms/${code}`), { host: uid, at: serverTimestamp(), open: true });
@@ -21626,13 +21701,8 @@ WR.net = (() => {
         if (v.open === false || now() - (v.at ?? 0) > CODE_TTL) return 'expired';
         return enter(code, info, false);
       },
-      async leave() {
-        if (!room) return;
-        const { code, host } = room;
-        stopRoom(); room = null;
-        set(ref(db, 'status/' + uid + '/room'), null).catch(() => {});
-        try { if (host) await remove(ref(db, 'rooms/' + code)); else await update(ref(db), { [`rooms/${code}/m/${uid}`]: null, [`rooms/${code}/p/${uid}`]: null }); } catch (err) { console.warn(err); }
-      },
+      leave,
+      kick(id) { if (room?.host) update(ref(db), { [`rooms/${room.code}/m/${id}`]: null, [`rooms/${room.code}/p/${id}`]: null }).catch(() => {}); },
       post(t, d) { if (room) push(ref(db, `rooms/${room.code}/ev`), { f: uid, t, d: d ?? {}, at: serverTimestamp() }).catch((err) => console.warn(err)); },
       pos(st) { if (room) set(ref(db, `rooms/${room.code}/p/${uid}`), st).catch(() => {}); },
       me(patch) { if (room) update(ref(db, `rooms/${room.code}/m/${uid}`), patch).catch(() => {}); },
@@ -21727,11 +21797,21 @@ WR.net = (() => {
         if (S.ready) { toast(`${m.nick} 進入房間`); E.sfx('cursor'); }
       }
       const nick = list.some((o) => o.uid !== m.uid && o.uid === uid && o.nick === m.nick) ? m.nick + '・2' : m.nick;
-      Object.assign(p, { nick, hero: m.hero, look: m.look, tier: m.tier, spar: !!m.spar, st: m.st ?? '', subj: m.subj ?? '', grade: m.grade ?? 1 });
+      if (m.off && !p.offAt) { p.offAt = performance.now(); toast(`${m.nick}的連線斷了，稍等一下…`); }
+      if (!m.off && p.offAt) { p.offAt = 0; toast(`${m.nick}回來了！`); }
+      Object.assign(p, { nick, hero: m.hero, look: m.look, tier: m.tier, spar: !!m.spar, arena: m.arena !== false, st: m.off ? 'away' : m.st ?? '', subj: m.subj ?? '', grade: m.grade ?? 1 });
     }
     for (const id of before) if (!list.some((m) => m.uid === id)) { toast(`${S.peers.get(id)?.nick ?? '朋友'} 離開房間`); S.peers.delete(id); fire('peer-left', id, {}); }
     changed();
   }
+  window.setInterval(() => {
+    if (!S.room) return;
+    for (const p of S.peers.values()) {
+      if (!p.offAt || performance.now() - p.offAt < GONE_MS) continue;
+      if (S.room.host) T?.kick?.(p.uid);   // retried every 5 s until the friend is gone
+      else { toast(`${p.nick}斷線了，房間先關閉。`); leave(true); return; }
+    }
+  }, 5e3);
   function send(type, data) { if (S.room) T?.post(type, data ?? {}); }
   const sendMe = (patch) => { if (S.room) T?.me(patch); };
   const other = () => [...S.peers.values()][0] ?? null;
@@ -21751,7 +21831,7 @@ WR.net = (() => {
   });
   window.setInterval(() => { if (!S.room) return; quietT += 30; if (quietT * 1000 >= QUIET_LEAVE) { toast('太久沒動，先離開房間囉。'); leave(true); } }, 30e3);
   const poke = () => { quietT = 0; };
-  ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, poke, { passive: true }));
+  ['pointerdown', 'keydown', 'touchstart'].forEach((t) => window.addEventListener(t, poke, { passive: true, capture: true }));
 
   // -------------------------------------------------------------- chat ----
   // Typed chat between the two players in a room. Short, rate-limited, filtered on both ends;
@@ -21843,6 +21923,23 @@ WR.net = (() => {
   const sameRoom = (p) => !!p && !!p.subj && !!S.subj;
   const hittable = (p) => sameRoom(p) && p.spar && !p.st && p.stun <= 0 && (p.rise ?? 0) <= 0 && performance.now() - p.joined > SPAR.grace * 1000;
   const iCanSpar = (w) => w.spar?.on && w.spar.stun <= 0 && w.spar.shield <= 0 && w.spar.hitstun <= 0 && !S.st;
+  // 雙人房: a friend is in the room and both kept 設定 › 雙人房 on → the monsters leave the stage,
+  // the 邀請方 (host) starts on the left and the 被邀請方 on the right. It stays while the friend answers a stage or
+  // looks at a 學科挑戰 result, so the stage doesn't flicker between monsters and no monsters.
+  const ARENA_HOME = 110;
+  function arena(w) {
+    if (w !== roomW || !S.room || profile().arena === false) return null;
+    const p = other();
+    if (!p || !sameRoom(p) || p.arena === false) return null;
+    return { home: S.room.host ? ARENA_HOME : WR.W - ARENA_HOME };
+  }
+  // A swing at nothing (no monster, friend out of reach): played here and shown on the friend's screen, never a hit.
+  function swing(w, action) {
+    const f = w.hero.faceLeft ? -1 : 1;
+    w.hero.override = { pose: 'attack', poseT: 0, net: true, until: 0.45 };
+    w.sfx?.('attack');
+    send('act', { m: action, x: Math.round(w.hero.cx), f, a: 1 });
+  }
   // A target for this swing: the friend if in reach and nearer than the monster (or behind, when facing left).
   function peerTarget(w, action) {
     if (!S.room || !w.spar) return null;
@@ -21889,10 +21986,11 @@ WR.net = (() => {
     else if (type === 'hurt' && p) {
       p.hp = data.hp; p.hurtT = 0.35;
       if (roomW && sameRoom(p)) roomW.fx?.text('-' + data.dmg, Math.round(p.cx - 14), 150, { color: '#ffb778', size: 2 });
+      if (roomW && data.m !== 'ultimate') WR.rooms.gain(roomW);
     } else if (type === 'hp' && p) { p.hp = data.hp; }
     else if (type === 'ko' && p) {
       p.hp = 0; p.stun = SPAR.stun; p.hurtT = 0.4;
-      if (data.by === S.user?.uid) { toast(`你讓${p.nick}轉圈圈了！`); WR.member?.bump('ko'); }
+      if (data.by === S.user?.uid) { toast(`你讓${p.nick}轉圈圈了！`); WR.member?.bump('ko'); if (roomW && data.m !== 'ultimate') WR.rooms.gain(roomW); }
     } else if (type === 'up' && p) { p.hp = SPAR.hp; p.stun = 0; p.rise = SPAR.rise; toast(`${p.nick}站起來了！`); }
     else if (type === 'spar' && p) { p.spar = !!data.on; }
     else if (type === 'chat' && p) {
@@ -21926,17 +22024,17 @@ WR.net = (() => {
     sp.hp = Math.max(0, Math.round(sp.hp) - dmg);
     sp.inv = SPAR.inv; sp.hitstun = SPAR.hitstun; sp.sinceHit = 0; sp.regenAcc = 0;
     w.hero.hurtT = 0.35;
-    w.hero.cx = Math.max(41, Math.min(258, w.hero.cx + SPAR.knock[move] * (move === 'ultimate' ? Math.sign(w.hero.cx - data.x) || 1 : f)));
+    w.hero.cx = Math.max(41, Math.min(w.lobby.arena ? WR.W - 41 : 258, w.hero.cx + SPAR.knock[move] * (move === 'ultimate' ? Math.sign(w.hero.cx - data.x) || 1 : f)));
     w.fx?.text('-' + dmg, Math.round(w.hero.cx - 14), 150, { color: '#ff9a8a', size: 2 });
     w.sfx?.('hit');
     if (sp.hp === 0) {
       sp.stun = SPAR.stun;
       sp.kos = sp.kos.filter((t) => now - t < 60); sp.kos.push(now);
       WR.rooms.clearInput(w);
-      send('ko', { by: p.uid, seq: data.seq });
+      send('ko', { by: p.uid, m: move, seq: data.seq });
       WR.member?.bump('down');
       toast('頭暈暈，星星在轉圈…');
-    } else send('hurt', { hp: sp.hp, dmg, seq: data.seq });
+    } else send('hurt', { hp: sp.hp, dmg, m: move, seq: data.seq });
   }
   // Called from the practice-room tick. `auto`: the room is playing itself (💤).
   function roomTick(w, dt, auto) {
@@ -22040,6 +22138,17 @@ WR.net = (() => {
     ctx.fillStyle = guard ? '#9fe7ff' : hp > 40 ? '#6bffb0' : '#ffb778';
     ctx.fillRect(x - 16, y, Math.round(32 * hp / SPAR.hp), 4);
   }
+  // My own 切磋 health and dizzy stars, drawn over my hero while both of us spar.
+  function drawSelf(ctx, w) {
+    const sp = w.spar, p = other();
+    if (!sp || w !== roomW || !p || !sameRoom(p) || !sp.on || !p.spar || p.st) return;
+    const x = Math.round(w.hero.cx), fy = WR.GROUND - Math.round(w.hero.jumpY);
+    hpBar(ctx, x, fy - 81, sp.hp, sp.shield > 0);
+    if (sp.stun > 0) {
+      ctx.fillStyle = '#ffe37d';
+      for (let i = 0; i < 3; i++) { const a = w.t * 6 + i * 2.1; ctx.fillRect(Math.round(x + Math.cos(a) * 12) - 1, Math.round(fy - 66 + Math.sin(a) * 4), 3, 3); }
+    }
+  }
   // Friends in the room are drawn just behind the player's own hero, whichever subject room each is in.
   function drawPeers(ctx, w) {
     const now = performance.now();
@@ -22113,7 +22222,7 @@ WR.net = (() => {
   async function publishProfile() {
     try {
       const info = me();
-      sendMe({ nick: info.nick, hero: info.hero, look: info.look, tier: info.tier, grade: info.grade });
+      sendMe({ nick: info.nick, hero: info.hero, look: info.look, tier: info.tier, grade: info.grade, arena: info.arena });
       if (S.user && T && !S.user.guest) await T.profile({ nick: info.nick, hero: info.hero, look: info.look, tier: info.tier, pts: WR.member?.points() ?? 0 });
     } catch (err) { console.warn(err); }
   }
@@ -22135,7 +22244,7 @@ WR.net = (() => {
   const inviteLink = (code) => location.origin + location.pathname + '#join=' + code;
 
   return { useNet, on, send, host, renew, join, leave, ensure, needLogin, google, logout, addFriend, answer, unfriend, block, inviteFriend, takeInvite,
-    attachRoom, roomTick, drawPeers, peerTarget, strikePeer, setSpar, status, emote, say, cleanChat, QUICK, publishProfile, save, load, inviteLink, cleanCode, showCode,
+    attachRoom, roomTick, drawPeers, drawSelf, arena, swing, peerTarget, strikePeer, setSpar, status, emote, say, cleanChat, QUICK, publishProfile, save, load, inviteLink, cleanCode, showCode,
     other, sameRoom, world: () => roomW, SPAR, EMOTES, SUBJ, TIER_COLOR, get state() { return S; }, get cloud() { return S.cloud; } };
 })();
 
