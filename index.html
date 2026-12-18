@@ -16417,24 +16417,33 @@ WR.app = (() => {
 
   const ROOM_TITLES = {
     english: 'HEROES & MONSTERS',
-    chinese: '國語秘境',
-    math: '數學遺跡'
+    chinese: '國語結印篇',
+    math: '數字解謎篇'
   };
 
   function drawRoomTitle(ctx, world) {
     if (world.fx?.stats().move?.startsWith('ultimate:')) return;
     const subject = world.lobby.subject;
-    const title = U.memo('room:title:' + subject, () => U.paintSprite(272, 51, g => {
-      g.fillStyle = '#111833';
-      g.fillRect(69, 29, 134, 22);
-      g.drawImage(titleArt().canvas, 0, 0, 480, 59, 0, 0, 272, 33);
-      g.font = subject === 'english' ? '14px "Cubic 11", sans-serif' : '16px "Cubic 11", sans-serif';
-      g.fillStyle = '#eefbff';
+    const title = U.memo('room:title:' + subject, () => U.paintSprite(272, 62, g => {
+      g.imageSmoothingEnabled = false;
+      g.drawImage(titleArt().canvas, 0, 0, 480, 63, 0, 0, 272, 36);
+
+      // Leave room between the wordmark and the nameplate, even at phone sizes.
+      g.fillStyle = '#101731';
+      g.fillRect(63, 42, 146, 20);
+      g.fillStyle = '#3d557b';
+      g.fillRect(64, 42, 144, 2);
+      g.fillStyle = '#e5ad49';
+      g.fillRect(64, 60, 144, 2);
+
+      g.font = subject === 'english' ? '14px "Cubic 11", sans-serif' : '15px "Cubic 11", sans-serif';
+      g.letterSpacing = subject === 'english' ? '0.4px' : '2px';
+      g.fillStyle = '#fff1ca';
       g.textAlign = 'center';
       g.textBaseline = 'alphabetic';
-      g.fillText(ROOM_TITLES[subject], 136, 46, 124);
+      g.fillText(ROOM_TITLES[subject], 136, 56, 132);
     }));
-    ctx.drawImage(title.canvas, 104, 4);
+    ctx.drawImage(title.canvas, 104, 8);
   }
 
   // The same wordmark, painted once for the subject menu (272x52 logical pixels).
