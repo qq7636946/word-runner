@@ -3614,13 +3614,20 @@ body:has(.mb-modal) { overflow: hidden; }
   cursor: pointer; touch-action: manipulation; pointer-events: auto;
 }
 :is(.net-bar, .net-emotes, .net-chat) .net-btn:active { transform: translateY(1px); box-shadow: inset 0 0 0 1px #6a82b8; }
-/* 📝 challenge: the gold key, like 「選取英雄」 */
+/* 🏁 挑戰: the gold key, like 「選取英雄」. Never disabled: .is-idle = friend absent or answering (tap says why),
+   .is-wait = my challenge is waiting (⏳ countdown, tap to cancel), .is-hint = hops once to be noticed */
 .net-bar .net-duel {
-  padding: 0; font-size: 1.2em; height: max(26px, 1.84em); min-width: max(26px, 1.84em);
-  color: #132143; text-shadow: none;
+  position: relative; padding: 0 .6em; font-size: 1em; height: max(26px, 1.84em); min-width: 0;
+  color: #132143; text-shadow: none; letter-spacing: .02em;
   background: linear-gradient(#ffea88, #ffc449); box-shadow: inset 0 2px #fff5b3, inset 0 -3px #d78027, 0 2px #070a1e;
 }
-.net-bar .net-duel:is(:disabled, [aria-disabled="true"]) { filter: grayscale(.8); opacity: .55; cursor: not-allowed; }
+.net-bar .net-duel.is-idle { filter: saturate(.5) brightness(.85); }
+.net-bar .net-duel.is-wait {
+  color: #fff; text-shadow: 0 1px #7a2a0e; font-variant-numeric: tabular-nums;
+  background: linear-gradient(#ffa066, #e2612a); box-shadow: inset 0 2px #ffcaa6, inset 0 -3px #a8401a, 0 2px #070a1e;
+}
+.net-bar .net-duel.is-hint { animation: pk-hop .5s steps(3, jump-none) 4; }
+.net-duel-badge { position: absolute; top: -9px; right: -8px; font-style: normal; font-size: 15px; line-height: 1; }
 .net-bar .net-emote-open { padding: 0; font-size: 1.2em; height: max(26px, 1.84em); min-width: max(26px, 1.84em); }
 :is(.net-bar, .net-chat) .net-btn[aria-expanded="true"] { background: #33407a; box-shadow: inset 0 0 0 2px #ffe37d, 0 1px #0e1534; }
 /* sparring switch: teal when on, dim when off (both players must switch it on) */
@@ -3789,6 +3796,56 @@ body:has(.mb-modal) { overflow: hidden; }
 .net-offer > p > small { display: block; margin-top: 3px; font-size: 13.5px; line-height: 1.4; color: #cfd9f5; }
 .net-offer > :not(.mb-face-sm, p) { grid-column: 1 / -1; }
 .net-offer > .qz-done-actions { order: 0; position: static; margin: 0; padding: 0; background: none; box-shadow: none; }
+/* received 學科挑戰: red alert card, white ❗ in a yellow ring; the big part is one button (tap = start),
+   「✕ 下次」 on the right. Shakes in, glows, and shakes again at 15 s (.is-ring). */
+.net-offer.is-alert {
+  grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 6px; padding: 8px 8px 12px;
+  border-color: #ffe0e3; background: linear-gradient(160deg, #ec3440, #a5172a 70%, #8a1222);
+  box-shadow: 0 0 0 2px #0a0e26, inset 0 2px 0 #ffffff40, 0 6px 0 #3a0610, 0 12px 28px #000a;
+  animation: net-drop .3s steps(4, jump-none) both, pk-shake .48s .32s steps(6, jump-none) 3, pk-glow 1.2s 2s steps(2, jump-none) infinite;
+}
+.net-offer.is-alert.is-ring { animation: pk-shake .48s steps(6, jump-none) 3, pk-glow 1.2s 1.5s steps(2, jump-none) infinite; }
+.net-offer.is-alert::after { background: #fff3a8; }
+.net-offer.is-alert > :is(.pk-alert-go, .pk-alert-no) { grid-column: auto; }
+.pk-alert-go {
+  display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 64px; margin: 0; padding: 4px 6px;
+  border: 0; border-radius: 6px; background: #ffffff14; color: inherit; font: inherit; text-align: left; text-shadow: inherit;
+  cursor: pointer; touch-action: manipulation;
+}
+.pk-alert-go:active { transform: translateY(1px); }
+.pk-bang {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  font-style: normal; font-size: 26px; font-weight: bold; line-height: 1; color: #d0192b; text-shadow: none;
+  background: #fff; box-shadow: 0 0 0 3px #ffd23f, 0 0 0 5px #0a0e26;
+  animation: pk-bang .6s steps(2, jump-none) infinite;
+}
+.pk-alert-go > .mb-face-sm { --face: 44px; flex: none; }
+.pk-alert-text { flex: 1; min-width: 0; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.pk-alert-text > b { font-weight: inherit; color: #fff3a8; }
+.pk-alert-text > small { display: block; margin-top: 2px; font-size: 13.5px; line-height: 1.35; color: #ffe0e3; }
+.pk-alert-ok {
+  flex: none; padding: 7px 12px; border-radius: 6px; font-style: normal; font-size: 18px; line-height: 1;
+  color: #3a0a10; text-shadow: none; background: linear-gradient(#fff3a8, #ffd23f);
+  box-shadow: inset 0 -3px #d7a027, 0 2px #5a0a14;
+}
+.net-offer.is-alert > .pk-alert-no { justify-self: end; }
+.pk-alert-no {
+  min-width: 0; min-height: 34px; margin: 0; padding: 2px 16px; border: 2px solid #ffc2c8; border-radius: 6px;
+  font: inherit; font-size: 14px; line-height: 1.2; color: #ffe0e3; background: #6e0d1a; cursor: pointer; touch-action: manipulation;
+}
+.net-offer.is-alert :is(button):is(:focus, :focus-visible) { outline: 3px solid #fff3a8; outline-offset: 1px; }
+/* the whole screen edge pulses red a few times, then stays faintly lit until the card closes */
+.pk-alarm {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1015; pointer-events: none;
+  box-shadow: inset 0 0 0 5px #ff3346, inset 0 0 70px 6px #ff334680; opacity: .45;
+  animation: pk-alarm .5s steps(1, end) 8;
+}
+@media (max-width: 480px) {
+  .pk-alert-go { gap: 8px; }
+  .pk-alert-go > .mb-face-sm { display: none; }
+  .pk-alert-text { font-size: 16px; }
+}
+
 /* own challenge set-up: a small centred dialog with a dimmed page behind it */
 .net-offer.is-mine {
   z-index: 1010; top: 0; bottom: 0; margin: auto;
@@ -3819,6 +3876,24 @@ body:has(.mb-modal) { overflow: hidden; }
 .net-subjects > .net-btn[data-subject="zh"], .net-subjects > .net-btn:not([data-subject]):nth-child(1) { --sub: #57e5cc; --sub-ink: #052b27; }
 .net-subjects > .net-btn[data-subject="math"], .net-subjects > .net-btn:not([data-subject]):nth-child(2) { --sub: #ffcc69; --sub-ink: #2c1a02; }
 .net-subjects > .net-btn[data-subject="en"], .net-subjects > .net-btn:not([data-subject]):nth-child(3) { --sub: #bea8ff; --sub-ink: #1c1146; }
+.net-offer.pk-setup { max-height: min(92vh, 640px); }
+.pk-units {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: 6px;
+  max-height: min(212px, 34vh); overflow-y: auto; padding: 2px; overscroll-behavior: contain;
+}
+.net-offer .pk-unit {
+  --sub: var(--qz-acc); --sub-ink: var(--qz-acc-ink);
+  position: relative; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px;
+  min-height: 52px; padding: 4px 8px; text-align: left;
+}
+.pk-unit > b { font-size: 12px; font-weight: inherit; line-height: 1.1; opacity: .8; }
+.pk-unit > span { font-size: 15px; line-height: 1.2; }
+.pk-unit > small { position: absolute; top: 3px; right: 5px; font-size: 11px; line-height: 1; color: #ffe37d; }
+.pk-unit.is-on > small { color: inherit; }
+.pk-unit.is-mix > b { opacity: 1; font-size: 14px; }
+.pk-lvs .net-btn { flex-direction: column; gap: 2px; }
+.pk-lvs .net-btn > b { font-weight: inherit; }
+.pk-lvs .net-btn > small { font-size: 12px; line-height: 1.1; opacity: .85; }
 .net-course {
   margin: 0; padding: 7px 10px; border-left: 4px solid var(--qz-acc); border-radius: 2px 4px 4px 2px;
   background: #0a1430cc; box-shadow: inset 0 0 0 1px #ffffff10;
@@ -4017,6 +4092,15 @@ body:has(.mb-modal) { overflow: hidden; }
   animation: pk-show .01s var(--pk-reveal) both;
 }
 .pk-done[data-result="win"] .pk-cheer { color: #fff3c4; }
+.pk-score > small { font-size: .5em; letter-spacing: 0; color: #b7c2f2; }
+.pk-side > small.pk-time { display: block; }
+.pk-rest { color: #9fe7ff; }
+.pk-thanks { display: flex; justify-content: center; gap: 8px; }
+.pk-thanks .wr-mini { min-height: 40px; padding-inline: 12px; font-size: 15px; }
+.pk-thanks .wr-mini:disabled { opacity: .55; }
+.pk-fix { order: 2; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; text-align: left; }
+.pk-fix-title { font-size: 15px; font-weight: inherit; color: var(--pk-c); }
+.pk-fix > .qz-review { margin: 0; }
 .pk-done .net-emotes {
   position: static; transform: none; align-self: center; height: auto; max-width: none; padding: 0;
   font-size: 15px; background: none; box-shadow: none; animation: none;
@@ -4099,6 +4183,11 @@ body:has(.mb-modal) { overflow: hidden; }
 @keyframes net-drop { 0% { transform: translateY(calc(-100% - 20px)); } 70% { transform: translateY(4px); } 100% { transform: none; } }
 @keyframes net-ring { 50% { border-color: #fff6b8; box-shadow: 0 0 0 2px #0a0e26, 0 0 0 5px #ffd23f88, 0 6px 0 #050b1f, 0 12px 28px #000a; } }
 @keyframes net-count { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes pk-shake { 0%, 100% { translate: 0; } 20% { translate: -6px 0; } 40% { translate: 6px 0; } 60% { translate: -4px 0; } 80% { translate: 4px 0; } }
+@keyframes pk-glow { 50% { box-shadow: 0 0 0 2px #0a0e26, 0 0 0 6px #ff334699, 0 6px 0 #3a0610, 0 12px 28px #000a; } }
+@keyframes pk-bang { 50% { transform: scale(1.12) rotate(-6deg); } }
+@keyframes pk-alarm { 0% { opacity: 1; } 50% { opacity: .15; } }
+@keyframes pk-hop { 50% { transform: translateY(-4px); } }
 @keyframes net-blink { 50% { opacity: .35; } }
 @keyframes net-toast {
   0% { transform: translateY(calc(-100% - 16px)); opacity: 1; animation-timing-function: steps(3, jump-none); }
@@ -4134,6 +4223,7 @@ body:has(.mb-modal) { overflow: hidden; }
 
 /* reduced motion: no movement; the toast only fades; tier frames keep their static light */
 @media (prefers-reduced-motion: reduce) {
+  .pk-alarm,
   :is(.wr-me, .mb-modal, .mb-corner, .net-bar, .net-emotes, .net-chat, .net-offer, .pk-done, .pk-strip, .pk-timer),
   :is(.wr-me, .mb-modal, .mb-corner, .net-bar, .net-emotes, .net-chat, .net-offer, .pk-done, .pk-strip, .pk-timer) *,
   :is(.wr-me, .mb-modal, .mb-corner, .net-bar, .net-emotes, .net-chat, .net-offer, .pk-done, .pk-strip, .pk-timer)::before,
@@ -19946,7 +20036,9 @@ WR.quiz = (() => {
     const [, setTick] = R.useState(0);
     R.useEffect(() => { clock.current = { shown: Math.max(performance.now(), duel?.liveAt ?? 0), readEnd: 0 }; }, [run, index]);
     const onPlay = (v) => { setPlaying(v); if (!v && !clock.current.readEnd && performance.now() > clock.current.shown) clock.current.readEnd = performance.now(); };
-    const startAt = () => { const c = clock.current; return c.readEnd ? Math.min(c.readEnd, c.shown + 8000) : c.shown + 8000; };
+    // With nothing being read (sound off), the clock starts when the question shows instead of 8 s later.
+    const readsRef = R.useRef(false);
+    const startAt = () => { const c = clock.current; return c.readEnd ? Math.min(c.readEnd, c.shown + 8000) : readsRef.current ? c.shown + 8000 : c.shown; };
     const limitMs = q && duel ? WR.pk.limitOf(q.item, run.lv) * 1000 : 0;
     const advance = (idx, ms) => later(() => { if (idxRef.current === idx) nextRef.current?.(true); }, ms);
 
@@ -19975,9 +20067,11 @@ WR.quiz = (() => {
       : eliteSlot ? `${kidName(run.foes.elite)}：${KID[run.foes.elite]?.[1] ?? ''}` : '');
     // Read new questions aloud (listening items always); the boss announces itself first.
     const mustRead = !!q && (q.item.listen || (/聽/.test(q.item.q) && !!q.item.say));
+    // 學科挑戰 always reads the question, so both children get the same start.
+    readsRef.current = !!q && !muted && (mustRead || autoRead || !!duel);
     R.useEffect(() => {
       if (!q || muted) return undefined;
-      if (!mustRead && !autoRead) return undefined;
+      if (!mustRead && !autoRead && !duel) return undefined;
       const wait = duel ? Math.max(380, duel.liveAt - performance.now() + 200) : 380;
       const id = window.setTimeout(() => talk(q.item, subj, bossSlot && !duel ? foeLine : '', onPlay), wait);
       return () => window.clearTimeout(id);
@@ -20051,7 +20145,7 @@ WR.quiz = (() => {
         w.sfx('paper');
         setReply(line('wrong'));
         setWait(true);
-        later(() => setWait(false), 1200);
+        later(() => setWait(false), duel ? 3500 : 1200);   // in a match: time to read the right answer first
         if (finale) strike(w, false);
         else later(() => { if (w.enemy) w.enemy.visible = false; }, 280);
       }
@@ -20921,15 +21015,13 @@ WR.member = (() => {
     if (p.online === false) return null;
     if (!net.room) return h('div', { className: 'net-bar is-off' }, h('button', { type: 'button', className: 'net-btn net-find', onClick: () => open('friends') }, '👥 找朋友'));
     const o = WR.net.other();
-    const away = o && o.subj && o.subj !== net.subj;
     const spar = !!p.spar && !p.sparLock;
     return h(R.Fragment, null,
       h('div', { className: 'net-bar' },
         h('i', { className: 'net-dot is-on', 'aria-hidden': true }),
         h('b', { className: 'net-code', role: 'button', tabIndex: -1, title: '房間邀請碼', onClick: () => open('friends') }, WR.net.showCode(net.room.code)),
         h('span', { className: 'net-count' }, `${net.members.length}/2`),
-        away && h('a', { className: 'net-btn net-go', href: '#' + o.subj }, `${o.nick}在${WR.net.SUBJ[o.subj] ?? ''}房 ▶ 過去`),
-        h('button', { type: 'button', className: 'net-btn net-duel', disabled: !o || o.st === 'quiz' || o.st === 'pk', title: !o ? '等朋友進房' : o.st === 'quiz' || o.st === 'pk' ? `${o.nick}正在答題，晚點再約！` : '學科挑戰', onClick: () => WR.pk.openSetup() }, '📝'),
+        WR.pk && h(WR.pk.Button),
         h('button', { type: 'button', className: 'net-btn net-emote-open', 'aria-expanded': emo, title: '表情', onClick: () => setEmo(!emo) }, '😀'),
         h('button', { type: 'button', className: 'net-btn net-spar' + (spar ? ' is-on' : ''), 'aria-pressed': spar, 'aria-label': '切磋', title: '切磋開關', onClick: () => WR.net.setSpar(!spar) }, '⚔ 切磋')),
       emo && h('div', { className: 'net-emotes' }, WR.net.EMOTES.map(([e, say]) => h('button', { key: e, type: 'button', className: 'net-btn', title: say, 'aria-label': say, onClick: () => { if (!WR.net.emote(e)) toast('慢一點，2 秒送一個喔。'); setEmo(false); } }, e))),
@@ -21455,7 +21547,9 @@ WR.net = (() => {
     changed();
     return true;
   }
-  const sameRoom = (p) => p && p.subj === S.subj;
+  // One room for all subjects: a friend in any practice room (英語、國語、數學) walks around in yours too.
+  // Their subject is written beside their name instead of hiding them.
+  const sameRoom = (p) => !!p && !!p.subj && !!S.subj;
   const hittable = (p) => sameRoom(p) && p.spar && !p.st && p.stun <= 0 && (p.rise ?? 0) <= 0 && performance.now() - p.joined > SPAR.grace * 1000;
   const iCanSpar = (w) => w.spar?.on && w.spar.stun <= 0 && w.spar.shield <= 0 && w.spar.hitstun <= 0 && !S.st;
   // A target for this swing: the friend if in reach and nearer than the monster (or behind, when facing left).
@@ -21514,12 +21608,12 @@ WR.net = (() => {
       if (profile().chat === false) return;
       const t = cleanChat(data.s);
       if (!t) return;
-      if (WR.pk?.busy()) { WR.pk.queueEmote(p, '💬'); return; }
+      if (WR.pk?.state.duel) { WR.pk.queueEmote(p, '💬'); log(from, p.nick, t, false); return; }   // kept for the chat log, no bubble
       p.bubble = { text: t, until: performance.now() + 5000, talk: true };
       log(from, p.nick, t, false);
     }
     else if (type === 'emo' && p) {
-      if (WR.pk?.busy()) { WR.pk.queueEmote(p, data.e); return; }
+      if (WR.pk?.state.duel) { WR.pk.queueEmote(p, data.e); return; }
       p.bubble = { text: data.e, until: performance.now() + 2500 };
       if (data.say && !data.auto) WR.member?.speak(data.say);
     }
@@ -21641,23 +21735,37 @@ WR.net = (() => {
     ctx.fillStyle = '#0c142b'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     lines.forEach((l, i) => ctx.fillText(l, bx + 5, by + 13 + i * 13));
   }
+  // Red pixel sign with a white「!」; `bottom` is where its little tail ends.
+  function bang(ctx, x, bottom, now) {
+    const y = Math.round(bottom - 20 - Math.abs(Math.sin(now / 170)) * 4), bx = Math.round(x) - 8;
+    ctx.fillStyle = '#0c142b'; ctx.fillRect(bx - 1, y - 1, 18, 19); ctx.fillRect(bx + 6, y + 18, 5, 2);
+    ctx.fillStyle = Math.floor(now / 260) % 2 ? '#ff3346' : '#ff6b5a';
+    ctx.fillRect(bx, y, 16, 17); ctx.fillRect(bx + 7, y + 17, 3, 2);
+    ctx.fillStyle = '#ffd0d4'; ctx.fillRect(bx, y, 16, 2);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(bx + 6, y + 3, 4, 8); ctx.fillRect(bx + 6, y + 13, 4, 2);
+  }
   function hpBar(ctx, x, y, hp, guard) {
     ctx.fillStyle = '#1b2238'; ctx.fillRect(x - 16, y, 32, 4);
     ctx.fillStyle = guard ? '#9fe7ff' : hp > 40 ? '#6bffb0' : '#ffb778';
     ctx.fillRect(x - 16, y, Math.round(32 * hp / SPAR.hp), 4);
   }
-  // Friends in the same subject room are drawn just behind the player's own hero.
+  // Friends in the room are drawn just behind the player's own hero, whichever subject room each is in.
   function drawPeers(ctx, w) {
     const now = performance.now();
     for (const p of S.peers.values()) {
       if (!p.hero || !sameRoom(p)) continue;
       const x = Math.round(p.cx), fy = WR.GROUND - Math.round(p.jumpY);
       const blink = p.hurtT > 0 && Math.floor(p.hurtT * 16) % 2 === 0;
-      const dim = p.st ? 0.45 : p.rise > 0 && Math.floor(now / 90) % 2 ? 0.6 : 1;
+      // Always drawn solid: the 💤 / 📝 icon over the head already says when the friend is away or answering.
+      const dim = p.rise > 0 && Math.floor(now / 90) % 2 ? 0.6 : 1;
       try { E.drawHeroPortrait(ctx, p.hero, p.stun > 0 ? 'hurt' : p.pose, x, fy, { t: w.t, poseT: p.poseT, flash: blink, alpha: dim, flipX: p.f < 0 }); } catch { /* art optional */ }
       const top = fy - 86;
-      tag(ctx, p.nick ?? '朋友', x, top, TIER_COLOR[(p.tier ?? 1) - 1] ?? '#fff');
-      const icon = p.st ? ICON[p.st] : p.spar && w.spar?.on ? '⚔' : '';
+      const where = p.subj !== S.subj && SUBJ[p.subj] ? '·' + SUBJ[p.subj] : '';
+      tag(ctx, (p.nick ?? '朋友') + where, x, top, TIER_COLOR[(p.tier ?? 1) - 1] ?? '#fff');
+      // A challenge waiting for my answer: a red ❗ bobs over the friend who sent it.
+      const ask = WR.pk?.state.offer?.from === p.uid && !WR.pk.state.offer.again;
+      const icon = ask ? '' : p.st ? ICON[p.st] : p.spar && w.spar?.on ? '⚔' : '';
+      if (ask) bang(ctx, x, top - 14, now);
       if (icon) emoji(ctx, icon, x + 2, top - 15, 12);
       if (!p.st && p.spar && w.spar?.on) hpBar(ctx, x, top + 5, p.hp, false);
       if (p.stun > 0) {
@@ -21743,25 +21851,34 @@ WR.net = (() => {
 
 /* ---- 69-pk.js ---- */
 // 學科挑戰 (subject PK): each player answers the same 10 questions on their own screen.
-// The friend appears only as a little hero walking along a pixel progress bar at the top of the canvas;
-// scores are revealed together in a pop-up window at the end. Nothing else is streamed.
-// Rules and messages: design/online-gameplay.md §1–2. Copy: design/online-creative.md §4.
+// Flow: 「🏁 挑戰」 in the room capsule → pick subject / stage / Lv → the friend gets a red ❗ card
+// (and a ❗ over the challenger's head in the room) → one tap starts 3-2-1 for both.
+// Both runners walk along a pixel track at the top of the canvas; answers are revealed together at the end.
+// Winner: more right answers; same number right → the one at least 3 s faster on them; otherwise a tie.
+// Rules and messages: design/online-gameplay.md §1–2 (updated 2026-12-18). Copy: design/online-creative.md §4.
 WR.pk = (() => {
-  const { R, h, useAction, menuAction, Shell } = WR.ui;
+  const { R, h, useAction, menuAction } = WR.ui;
   const E = WR.engine;
-  const N = 10, MIN_DONE = 3, OFFER_TTL = 30e3, MATCH = 10 * 60e3, COUNT = 3;
+  const N = 10, MIN_DONE = 3, OFFER_TTL = 30e3, COUNT = 3, COOL = 10e3, CLOSE_MS = 3000, GO_WAIT = 8e3;
   const LIMIT = { 1: 30, 2: 40, 3: 50 };
   const SUBJ = [['zh', '國語'], ['math', '數學'], ['en', '英語']];
+  const SEM = [['1a', '一上'], ['1b', '一下']];
+  const LVS = [[1, '小試身手'], [2, '勇者'], [3, '魔王級']];
   const HASH = { zh: '#chinese', math: '#math', en: '#english' };
   const FROM_HASH = { '#chinese': 'zh', '#math': 'math', '#english': 'en' };
-  const WIN = ['勝利！答得又快又準！', '你的英雄先衝到終點！', '你的腦袋轉得好快！', '太厲害了！練習有效喔！', '對手也很努力，一起拍拍手！', '贏了！記得跟對手說謝謝！'];
-  const LOSE = ['差一點點，下次換你贏！', '好可惜！你也答得很棒！', '你答對 {n} 題，好努力！', '每比一場，你就更強一點！', '對手好強，你也好勇敢！', '再練一關，下次追上去！'];
+  const LAST = 'wr-pk-last';
+  // Short lines a first grader can read; name the friend, praise right answers rather than speed.
+  const WIN = ['你贏了！答對好多題！', '{o}也很棒，拍拍手！', '贏了！記得跟{o}說謝謝！', '練習有效喔，好厲害！'];
+  const LOSE_CLOSE = ['差一點點，下次換你贏！', '好可惜！只差一題！'];
+  const LOSE = ['你答對 {n} 題，好努力！', '每比一場，你就更強一點！', '再練一關，下次追上去！'];
   const TIE = ['平手！你們一樣厲害！', '不分上下，好精彩！', '平手！要不要再比一場？'];
   const WAIT = ['你先跑完了，休息一下！', '看看你答對幾題吧！', '趁現在伸伸懶腰！'];
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
   // ------------------------------------------------------------ state ----
-  const S = { setup: null, offer: null, pending: null, duel: null };
+  // setup: my own picker card · offer: a challenge waiting for my answer · pending: mine, waiting for theirs
+  // duel: the match · notify: a friend still in a stage, to call when they finish · cool: 「下次」 lock
+  const S = { setup: null, offer: null, pending: null, accepted: null, duel: null, notify: null, cool: 0, hintAt: 0, games: null };
   const subs = new Set();
   const changed = () => subs.forEach((f) => f((n) => n + 1));
   function useStore() {
@@ -21774,67 +21891,105 @@ WR.pk = (() => {
   const newId = () => Math.random().toString(36).slice(2, 9);
   const courseOf = (subj) => { try { return JSON.parse(localStorage.getItem('wr-course-' + subj)) ?? {}; } catch { return {}; } };
   const busy = () => !!S.duel && !S.duel.result;
+  const nameOf = (subj) => SUBJ.find(([s]) => s === subj)?.[1] ?? '';
 
   // ------------------------------------------------------------ setup ----
+  const unitsOf = (subj, sem) => WR.quiz.units(subj, sem).filter((u) => u.items.length >= N);
+  const semsOf = (subj) => SEM.filter(([k]) => unitsOf(subj, k).length);
+  const canDuel = (subj) => WR.quiz.has(subj) && semsOf(subj).length > 0;
+  function semOf(subj) { const c = courseOf(subj), ok = semsOf(subj).map(([k]) => k); return ok.includes(c.sem) ? c.sem : ok[0] ?? '1a'; }
+  // The stage the child is on now (when it has enough questions), else 綜合.
+  function unitOf(subj, sem) { const c = courseOf(subj); return c.sem === sem && unitsOf(subj, sem).some((u) => u.id === c.unit) ? c.unit : 'mix'; }
+  const lvOf = (subj) => { const lv = courseOf(subj).lv; return [1, 2, 3].includes(lv) ? lv : 1; };
+  const lastPick = () => { try { return JSON.parse(localStorage.getItem(LAST)) ?? null; } catch { return null; } };
+  function unitName(spec) {
+    if (spec.unit === 'mix') return '👑 綜合';
+    const u = WR.quiz.units(spec.subj, spec.sem).find((x) => x.id === spec.unit);
+    return u ? `第${u.no}關 ${u.place}` : '綜合';
+  }
+  const titleOf = (spec) => `${nameOf(spec.subj)}${SEM.find(([k]) => k === spec.sem)?.[1] ?? ''}・${unitName(spec)}・Lv${spec.lv}`;
+
+  // The 🏁 button: never greyed out, it always says why when it can't start.
+  function tap() {
+    if (S.pending && !S.pending.again) { cancelOffer(); return; }
+    const o = net().other();
+    if (!o) { toast('等朋友進房再挑戰喔！'); return; }
+    if (Date.now() < S.cool) { toast(`等 ${Math.ceil((S.cool - Date.now()) / 1000)} 秒再挑戰喔！`); return; }
+    if (o.st === 'pk') { toast(`${o.nick}正在比賽，晚點再約！`); return; }
+    if (o.st === 'quiz') { waitFor(o); return; }
+    openSetup();
+  }
+  function waitFor(o) {
+    toast(`${o.nick}在答題，答完會叫你 🔔`);
+    S.notify = o.uid; changed();
+  }
   function openSetup() {
     const o = net().other();
     if (!o) { toast('等朋友進房再挑戰喔！'); return; }
-    if (o.st === 'quiz' || o.st === 'pk') { toast(`${o.nick}正在答題，晚點再約！`); return; }
-    const here = FROM_HASH[location.hash];
-    const subj = here && WR.quiz.has(here) ? here : SUBJ.map(([s]) => s).find((s) => WR.quiz.has(s)) ?? 'math';
-    const c = courseOf(subj);
-    const sem = c.sem === '1a' || c.sem === '1b' ? c.sem : '1a';
-    const mine = WR.member.profile().grade ?? 1;
-    S.setup = { subj, sem, unit: 'mix', lv: [1, 2, 3].includes(c.lv) ? c.lv : 1, mode: (o.grade ?? 1) !== mine ? 'own' : 'same' };
+    const here = FROM_HASH[location.hash], last = lastPick();
+    const subj = here && canDuel(here) ? here : last && canDuel(last.subj) ? last.subj : SUBJ.map(([s]) => s).find(canDuel) ?? 'math';
+    const same = last?.subj === subj;
+    const sem = same && semsOf(subj).some(([k]) => k === last.sem) ? last.sem : semOf(subj);
+    const unit = same && last.sem === sem && (last.unit === 'mix' || unitsOf(subj, sem).some((u) => u.id === last.unit)) ? last.unit : unitOf(subj, sem);
+    S.setup = { subj, sem, unit, lv: same && [1, 2, 3].includes(last.lv) ? last.lv : lvOf(subj) };
+    E.sfx('cursor');
     changed();
   }
   function setSetup(patch) {
     const s = { ...S.setup, ...patch };
-    if (patch.subj || patch.sem) s.unit = 'mix';
-    S.setup = s; changed();
-  }
-  const unitsOf = (subj, sem) => WR.quiz.units(subj, sem).filter((u) => u.items.length >= N);
-  function titleOf(spec) {
-    const sem = spec.sem === '1b' ? '一下' : '一上';
-    const name = SUBJ.find(([s]) => s === spec.subj)?.[1] ?? '';
-    const unit = spec.unit === 'mix' ? '綜合' : WR.quiz.units(spec.subj, spec.sem).find((u) => u.id === spec.unit)?.place ?? '';
-    return `${name} ${sem} · ${unit} · Lv${spec.lv} · ${N} 題`;
+    if (patch.subj) { s.sem = semOf(s.subj); s.lv = lvOf(s.subj); }
+    if (patch.subj || patch.sem) s.unit = unitOf(s.subj, s.sem);
+    S.setup = s;
+    E.sfx('cursor');
+    changed();
   }
   function sendOffer(spec = S.setup, again = false) {
     const o = net().other();
     if (!o || !spec) return;
     const m = newId();
-    const offer = { m, subj: spec.subj, sem: spec.sem, unit: spec.unit, lv: spec.lv, mode: spec.mode, seed: Math.floor(Math.random() * 2 ** 31), bv: WR.quiz.bankVersion(), again: again ? 1 : 0 };
-    S.pending = { ...offer, at: Date.now(), to: o.uid };
-    S.setup = null; changed();
+    // Different grades: each child answers at their own stage (同題 otherwise).
+    const mode = spec.mode ?? ((o.grade ?? 1) !== (WR.member.profile().grade ?? 1) ? 'own' : 'same');
+    const offer = { m, subj: spec.subj, sem: spec.sem, unit: spec.unit, lv: spec.lv, mode, seed: Math.floor(Math.random() * 2 ** 31), bv: WR.quiz.bankVersion(), again: again ? 1 : 0 };
+    if (!again) { try { localStorage.setItem(LAST, JSON.stringify({ subj: spec.subj, sem: spec.sem, unit: spec.unit, lv: spec.lv })); } catch { /* private mode */ } }
+    S.pending = { ...offer, at: Date.now(), to: o.uid, nick: o.nick };
+    S.setup = null; S.notify = null;
+    changed();
     net().send('pk_offer', offer);
-    if (!again) toast(`挑戰送出了，等${o.nick}回答…`);
-    window.setTimeout(() => { if (S.pending?.m === m) { S.pending = null; changed(); toast(`${o.nick}好像在忙，等一下再約！`); } }, OFFER_TTL);
+    window.setTimeout(() => { if (S.pending?.m === m) { S.pending = null; changed(); if (!again) toast(`${o.nick}好像在忙，等一下再約！`); } }, OFFER_TTL);
   }
-  function answerOffer(yes, own) {
+  function cancelOffer() {
+    const p = S.pending;
+    if (!p) return;
+    S.pending = null;
+    changed();
+    net().send('pk_cancel', { m: p.m });
+  }
+  function answerOffer(yes) {
     const o = S.offer;
     if (!o) return;
-    S.offer = null; changed();
+    S.offer = null;
+    changed();
     if (!yes) { net().send('pk_decline', { m: o.m }); return; }
-    if (o.bv !== WR.quiz.bankVersion()) { net().send('pk_decline', { m: o.m, old: 1 }); toast('兩邊的遊戲版本不一樣，請重新整理網頁。'); return; }
-    const spec = { subj: o.subj, sem: o.sem, unit: o.unit, lv: o.lv };
-    let mine = spec;
-    if (o.mode === 'own' || own) {
-      const c = courseOf(o.subj);
-      mine = { subj: o.subj, sem: c.sem === '1b' && unitsOf(o.subj, '1b').length ? '1b' : '1a', unit: 'mix', lv: [1, 2, 3].includes(c.lv) ? c.lv : 1 };
-    }
-    S.accepted = { offer: o, mine, at: Date.now() };
+    if (o.bv !== WR.quiz.bankVersion()) { net().send('pk_decline', { m: o.m, old: 1 }); toast('版本不一樣，請大人重新整理網頁。'); return; }
+    let mine = { subj: o.subj, sem: o.sem, unit: o.unit, lv: o.lv };
+    if (o.mode === 'own') { const sem = semOf(o.subj); mine = { subj: o.subj, sem, unit: unitOf(o.subj, sem), lv: lvOf(o.subj) }; }
+    const acc = S.accepted = { offer: o, mine, at: Date.now() };
     net().send('pk_accept', { m: o.m, sem: mine.sem, unit: mine.unit, lv: mine.lv });
+    if (!o.again) toast('準備！');
+    window.setTimeout(() => { if (S.accepted === acc) { S.accepted = null; changed(); toast(`${o.nick}收回挑戰了。`); } }, GO_WAIT);
   }
 
   // ------------------------------------------------------------- duel ----
+  const sameSpec = (a, b) => !a || !b || (a.subj === b.subj && a.sem === b.sem && a.unit === b.unit && a.lv === b.lv);
   function begin({ m, seed, spec, theirSpec, opp, host }) {
     const run = WR.quiz.duelRun({ ...spec, seed, count: N });
-    if (!run || run.list.length < N) { toast('題目不夠，換一個單元吧！'); return; }
-    S.duel = { m, seed, spec, theirSpec, host, run, opp, startAt: Date.now() + COUNT * 1000, liveAt: performance.now() + COUNT * 1000,
-      my: { n: 0, ans: [], fin: false }, their: { n: 0, ans: null, fin: false, lastAt: performance.now(), left: false, walk: 0, idle: 0 },
-      result: null, emotes: [], again: { me: false, them: false } };
-    S.pending = null; S.offer = null; S.accepted = null;
+    if (!run || run.list.length < N) { toast('題目不夠，換一關！'); return; }
+    S.games = S.games?.uid === opp.uid ? { uid: opp.uid, n: S.games.n + 1 } : { uid: opp.uid, n: 1 };
+    S.duel = { m, seed, spec, theirSpec, same: sameSpec(spec, theirSpec), host, run, opp, myLook: WR.member.myLook(),
+      startAt: Date.now() + COUNT * 1000, liveAt: performance.now() + COUNT * 1000,
+      my: { n: 0, ans: [], fin: false, walk: 0 }, their: { n: 0, ans: null, fin: false, lastAt: performance.now(), left: false, walk: 0 },
+      result: null, emotes: [], thanked: [], again: { me: false, them: false } };
+    S.pending = null; S.offer = null; S.accepted = null; S.setup = null; S.notify = null;
     net().status('pk', true);
     changed();
     E.sfx('wave');
@@ -21864,40 +22019,46 @@ WR.pk = (() => {
     if (d.their.fin && !d.sentAns) { d.sentAns = true; net().send('pk_ans', { m: d.m, a: d.my.ans }); }
     if (d.their.ans || d.their.left) settle();
   }
-  const bonus = (ms, item, lv) => { const L = (LIMIT[item.lv ?? lv] ?? 30) + (item.ctx ? 10 : 0); const t = ms / 1000; return t <= L / 3 ? 9 : t <= (2 * L) / 3 ? 6 : 3; };
+  // Right answers, and the seconds spent on them (time after a wrong answer never counts).
   function tally(run, ans) {
-    let score = 0, right = 0, bolts = 0;
+    let right = 0, ms = 0;
     const cells = run.list.map(({ item, opts }, i) => {
-      const [k, ms] = ans?.[i] ?? [-1, 0];
-      if (k < 0) return { state: 'none', bolt: 0 };
-      if (opts[k] !== item.a) return { state: 'wrong', bolt: 0 };
-      const b = bonus(ms, item, run.lv);
-      score += 100 + b; right++; bolts += b / 3;
-      return { state: 'right', bolt: b / 3 };
+      const [k, t] = ans?.[i] ?? [-1, 0];
+      if (k < 0) return { state: 'none' };
+      if (opts[k] !== item.a) return { state: 'wrong' };
+      right++; ms += t;
+      return { state: 'right' };
     });
-    return { score, right, bolts, cells };
+    return { right, ms, cells };
   }
   function settle() {
     const d = S.duel;
     if (!d || d.result) return;
     const mine = tally(d.run, d.my.ans);
-    let theirs, outcome;
+    const o = d.opp.nick;
+    let theirs, outcome, line;
     if (d.their.ans) {
-      const theirRun = d.theirSpec && (d.theirSpec.sem !== d.spec.sem || d.theirSpec.lv !== d.spec.lv || d.theirSpec.unit !== d.spec.unit)
-        ? WR.quiz.duelRun({ ...d.theirSpec, seed: d.seed, count: N }) : d.run;
+      const theirRun = d.same ? d.run : WR.quiz.duelRun({ ...d.theirSpec, seed: d.seed, count: N });
       theirs = tally(theirRun, d.their.ans);
-      outcome = mine.score > theirs.score ? 'win' : mine.score < theirs.score ? 'lose' : 'tie';
+      const gap = theirs.ms - mine.ms, secs = Math.max(1, Math.round(Math.abs(gap) / 1000));
+      if (mine.right !== theirs.right) outcome = mine.right > theirs.right ? 'win' : 'lose';
+      else outcome = Math.abs(gap) >= CLOSE_MS && mine.right > 0 ? (gap > 0 ? 'win' : 'lose') : 'tie';
+      line = outcome === 'tie' ? pick(TIE)
+        : mine.right === theirs.right ? (outcome === 'win' ? `一樣多題，你快了 ${secs} 秒！` : `一樣多題，${o}快了 ${secs} 秒，差一點點！`)
+        : outcome === 'win' ? pick(WIN) : theirs.right - mine.right <= 1 ? pick(LOSE_CLOSE) : pick(LOSE);
     } else {
-      theirs = { score: 0, right: 0, bolts: 0, cells: d.run.list.map((_, i) => ({ state: i < d.their.n ? 'wrong' : 'none', bolt: 0 })), hidden: true };
+      theirs = { right: d.their.n, ms: 0, cells: d.run.list.map(() => ({ state: 'none' })), hidden: true };
       outcome = d.their.n >= MIN_DONE ? 'win' : 'void';
+      line = outcome === 'win' ? `${o}先離開了，你完成比賽了！` : `${o}回家了，下次再一起玩！`;
     }
+    line = line.replaceAll('{o}', o).replace('{n}', mine.right);
+    // 一起訂正: in 同題 every question either child missed (without saying who); otherwise only mine.
+    const fix = d.run.list.filter((_, i) => mine.cells[i].state !== 'right' || (d.same && !theirs.hidden && theirs.cells[i].state !== 'right'));
     const pts = outcome === 'void' ? null : WR.member.pkDone(outcome, d.opp.uid, mine.right);
-    d.result = { outcome, mine, theirs, pts, line: outcome === 'win' ? (d.their.left ? `${d.opp.nick}先離開了，這場算你贏！` : pick(WIN)) : outcome === 'lose' ? pick(LOSE).replace('{n}', mine.right)
-      : outcome === 'tie' ? pick(TIE) : `${d.opp.nick}回家了，下次再一起玩！` };
+    d.result = { outcome, mine, theirs, pts, line, fix, games: S.games?.uid === d.opp.uid ? S.games.n : 1 };
     net().status('pk', false);
-    net().emote && d.emotes.length && d.emotes.forEach(() => {});
     E.sfx(outcome === 'win' ? 'victory' : outcome === 'tie' ? 'coin' : 'ding');
-    WR.member.speak(`我 ${mine.score} 分，${d.opp.nick} ${theirs.score} 分。${outcome === 'win' ? '勝利！' : outcome === 'tie' ? '平手！兩個都好棒！' : outcome === 'lose' ? '差一點點！' : ''}`);
+    WR.member.speak(`${line} 你答對 ${mine.right} 題。`);
     changed();
   }
   // Leaving early: under 3 answers the game doesn't count; otherwise the one who stays wins.
@@ -21909,16 +22070,25 @@ WR.pk = (() => {
     net().status('pk', false);
     changed();
   }
+  function rematch(d) { sendOffer({ ...d.spec, mode: d.same ? 'same' : 'own' }, true); }
   function again() {
     const d = S.duel;
-    if (!d?.result || d.result.outcome === 'void') return;
-    if (d.again.me) return;
-    d.again.me = true; changed();
+    if (!d?.result || d.result.outcome === 'void' || d.again.me) return;
+    d.again.me = true;
+    changed();
     net().send('pk_again', { m: d.m });
-    if (d.again.them && d.host) sendOffer({ ...d.spec, mode: d.theirSpec && d.theirSpec !== d.spec ? 'own' : 'same' }, true);
+    if (d.again.them && d.host) rematch(d);
     window.setTimeout(() => { if (S.duel === d && !d.again.them) { d.again.me = false; changed(); toast(`${d.opp.nick}好像在忙，等一下再約！`); } }, OFFER_TTL);
   }
-  function queueEmote(p, e) { if (S.duel) S.duel.emotes.push(e); }
+  function thank(e) {
+    const d = S.duel;
+    if (!d || d.thanked.includes(e)) return;
+    if (!WR.net.emote(e)) { toast('慢一點，2 秒送一個喔。'); return; }
+    d.thanked.push(e);
+    changed();
+  }
+  // Emotes and chat that arrive during a match wait for the result window.
+  function queueEmote(p, e) { if (S.duel) { S.duel.emotes.push(e); changed(); } }
 
   // ---------------------------------------------------------- messages ----
   function wire() {
@@ -21926,25 +22096,42 @@ WR.pk = (() => {
     on('pk_offer', (from, o) => {
       const p = net().state.peers.get(from);
       if (!p) return;
-      if (S.duel?.result && o.again && S.duel.opp.uid === from) { S.offer = { ...o, from, nick: p.nick, hero: p.hero, look: p.look, at: Date.now() }; answerOffer(true, o.mode === 'own'); return; }
-      if (busy()) { net().send('pk_decline', { m: o.m, busy: 1 }); return; }
+      if (S.duel?.result && o.again && S.duel.opp.uid === from) { S.offer = { ...o, from, nick: p.nick, hero: p.hero, look: p.look, at: Date.now() }; answerOffer(true); return; }
+      // Never interrupt a question: the challenger hears 「答完會叫你」 instead.
+      if (busy() || net().state.st === 'quiz') { net().send('pk_decline', { m: o.m, busy: 1 }); return; }
+      if (S.pending && !S.pending.again && S.pending.to === from) {
+        if (S.pending.m < o.m) return;   // both pressed at once: the smaller id wins on both sides
+        S.pending = null;
+      }
+      S.setup = null;
       S.offer = { ...o, from, nick: p.nick, hero: p.hero, look: p.look, at: Date.now() };
       E.sfx('ding');
+      WR.member.speak(`${p.nick}找你比賽！${nameOf(o.subj)}`);
       changed();
+      window.setTimeout(() => { if (S.offer?.m === o.m) { S.offer = { ...S.offer, ring: 1 }; E.sfx('ding'); changed(); } }, OFFER_TTL / 2);
       window.setTimeout(() => { if (S.offer?.m === o.m) { S.offer = null; changed(); } }, OFFER_TTL);
+    });
+    on('pk_cancel', (from, x) => {
+      if (S.offer?.m !== x.m) return;
+      S.offer = null;
+      changed();
+      toast(`${net().state.peers.get(from)?.nick ?? '朋友'}收回挑戰了。`);
     });
     on('pk_decline', (from, d) => {
       if (S.pending?.m !== d.m) return;
       const nick = net().state.peers.get(from)?.nick ?? '朋友';
-      S.pending = null; changed();
-      toast(d.old ? '兩邊的遊戲版本不一樣，請重新整理網頁。' : d.busy ? `${nick}正在答題，晚點再約！` : `${nick}說：下次再比！`);
+      S.pending = null;
+      if (d.busy) { toast(`${nick}在答題，答完會叫你 🔔`); S.notify = from; }
+      else if (d.old) toast('版本不一樣，請大人重新整理網頁。');
+      else { toast(`${nick}說：下次再比！`); S.cool = Date.now() + COOL; }
+      changed();
     });
     on('pk_accept', (from, a) => {
       const pend = S.pending;
       if (!pend || pend.m !== a.m) return;
       const p = net().state.peers.get(from);
       if (!p) return;
-      if (!pend.again) toast(`${p.nick}接受了！準備開始！`);
+      if (!pend.again) toast(`${p.nick}接受了！準備！`);
       net().send('pk_go', { m: a.m });
       const spec = { subj: pend.subj, sem: pend.sem, unit: pend.unit, lv: pend.lv };
       const theirSpec = a.sem ? { subj: pend.subj, sem: a.sem, unit: a.unit ?? 'mix', lv: a.lv ?? pend.lv } : spec;
@@ -21962,7 +22149,7 @@ WR.pk = (() => {
       const d = S.duel;
       if (!d || d.m !== x.m || from !== d.opp.uid) return;
       d.their.fin = true; d.their.n = N;
-      if (!d.my.fin) toast(`${d.opp.nick}跑到終點了！慢慢來，答對最重要！`);
+      if (!d.my.fin) toast('慢慢來，答對最重要！');
       reveal(); changed();
     });
     on('pk_ans', (from, x) => { const d = S.duel; if (d && d.m === x.m && from === d.opp.uid) { d.their.ans = x.a; d.their.fin = true; reveal(); changed(); } });
@@ -21978,26 +22165,42 @@ WR.pk = (() => {
       const d = S.duel;
       if (!d?.result || d.m !== x.m) return;
       d.again.them = true; changed();
-      if (d.again.me && d.host) sendOffer({ ...d.spec, mode: d.theirSpec !== d.spec ? 'own' : 'same' }, true);
+      if (d.again.me && d.host) rematch(d);
       else if (!d.again.me) toast(`${d.opp.nick}：再來一場！`);
     });
     on('peer-left', (uid) => {
-      if (S.pending?.to === uid) { S.pending = null; }
+      if (S.pending?.to === uid) S.pending = null;
       if (S.offer?.from === uid) S.offer = null;
+      if (S.notify === uid) S.notify = null;
       const d = S.duel;
       if (d && !d.result && d.opp.uid === uid && !d.their.fin) { d.their.left = true; if (d.my.fin) settle(); }
       changed();
     });
-    on('room-leave', () => { S.pending = null; S.offer = null; S.setup = null; if (S.duel && !S.duel.result) { const d = S.duel; d.their.left = true; if (d.my.fin) settle(); } changed(); });
+    on('room-leave', () => { S.pending = null; S.offer = null; S.setup = null; S.notify = null; if (S.duel && !S.duel.result) { const d = S.duel; d.their.left = true; if (d.my.fin) settle(); } changed(); });
   }
   window.setTimeout(wire, 0);
+  // 🔔 The friend finished their stage: call the challenger back.
+  window.setInterval(() => {
+    if (!S.notify) return;
+    const o = net()?.state.peers.get(S.notify);
+    if (!o) { S.notify = null; changed(); return; }
+    if (o.st === 'quiz' || o.st === 'pk') return;
+    S.notify = null; S.hintAt = Date.now();
+    toast(`${o.nick}答完了，可以挑戰囉！`);
+    E.sfx('ding');
+    changed();
+    window.setTimeout(changed, 2100);
+  }, 1000);
 
   // ----------------------------------------------------- canvas bar ----
-  // The friend's run, drawn on top of the player's own battle canvas (design/online-gameplay.md §2).
-  const BAR = { x: 96, y: 36, cw: 26, ch: 10, gap: 3 };
+  // One pixel track at the top of the battle canvas, two runners: the friend (cyan ▼) and me (yellow ▼).
+  // Cells light up as the friend answers; mine get a yellow edge. No right / wrong until the reveal.
+  const BAR = { x: 112, y: 47, cw: 28, ch: 12, gap: 3 };
   const COLORS = ['#ffd23f', '#ffd23f', '#ff9f3f', '#ff9f3f', '#ff6b5a', '#ff6b5a', '#5fe36b', '#5fe36b', '#4fe3e0', '#4fe3e0'];
+  const ME = '#ffe37d', FRIEND = '#8fe6ff';
   const cellX = (i) => BAR.x + i * (BAR.cw + BAR.gap);
   const FLAG_X = cellX(N) + 2;
+  const PANEL = { x: 4, y: 2, w: FLAG_X + 26, h: 62 };
   function shade(hex, k) {
     const n = parseInt(hex.slice(1), 16);
     const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))));
@@ -22010,31 +22213,39 @@ WR.pk = (() => {
     ctx.fillStyle = color; ctx.fillText(s, x, y);
     ctx.textAlign = 'left';
   }
-  function emoji(ctx, s, x, y, size = 13) {
-    if (WR.px?.draw(ctx, s, x, Math.round(y + size * 0.15 - 10), 20)) return;
-    ctx.font = `${size}px 'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif`;
-    ctx.textAlign = 'center'; ctx.fillText(s, Math.round(x), Math.round(y)); ctx.textAlign = 'left';
+  // A small ▼ over a runner's head, outlined so it reads on any background.
+  function arrow(ctx, x, y, color) {
+    ctx.fillStyle = '#0c142b';
+    for (let r = 0; r < 5; r++) ctx.fillRect(x - 4 + r, y - 1 + r, 9 - 2 * r, 1);
+    ctx.fillStyle = color;
+    for (let r = 0; r < 3; r++) ctx.fillRect(x - 3 + r, y + r, 7 - 2 * r, 1);
+  }
+  const START = BAR.x + 4;   // both runners wait on the first cell, clear of the name labels
+  const goalOf = (r) => (r.fin ? FLAG_X - 8 : r.n > 0 ? cellX(r.n - 1) + BAR.cw / 2 : START);
+  // Steps toward the cell reached, 0.35 s a cell; returns true while walking.
+  function stepWalk(r, dt) {
+    const goal = goalOf(r);
+    if (!r.walk) r.walk = START;
+    const moving = Math.abs(goal - r.walk) > 0.5;
+    r.walk = moving ? r.walk + Math.sign(goal - r.walk) * Math.min(Math.abs(goal - r.walk), ((BAR.cw + BAR.gap) / 0.35) * dt) : goal;
+    return moving;
   }
   let lastT = 0;
-  function drawBar(ctx, w) {
+  function drawBar(ctx) {
     const d = S.duel;
     if (!d) return;
     const now = performance.now();
     const dt = Math.min(0.1, lastT ? (now - lastT) / 1000 : 0);
     lastT = now;
-    const t = d.their;
+    const t = d.their, me = d.my;
     // panel
-    ctx.fillStyle = '#0c142bc4';
-    ctx.fillRect(BAR.x - 92, 4, FLAG_X - BAR.x + 92 + 58, 50);
-    ctx.fillStyle = '#8fd3ff55';
-    ctx.fillRect(BAR.x - 92, 4, FLAG_X - BAR.x + 150, 1);
-    ctx.fillRect(BAR.x - 92, 53, FLAG_X - BAR.x + 150, 1);
-    const tierColor = WR.net.TIER_COLOR[(d.opp.tier ?? 1) - 1] ?? '#fff';
-    const nick = d.opp.nick.length > 6 ? d.opp.nick.slice(0, 6) : d.opp.nick;
-    text(ctx, nick, BAR.x - 6, BAR.y + 9, tierColor, 'right');
-    text(ctx, '我', BAR.x - 6, BAR.y + 18, '#ffe37d', 'right', 10);
-    text(ctx, `${t.n}/${N}`, FLAG_X + 14, BAR.y + 9, '#ffffff');
-    // cells: answered ones light up left to right, with no right / wrong until the reveal
+    ctx.fillStyle = '#0c142bc4'; ctx.fillRect(PANEL.x, PANEL.y, PANEL.w, PANEL.h);
+    ctx.fillStyle = '#8fd3ff55'; ctx.fillRect(PANEL.x, PANEL.y, PANEL.w, 1); ctx.fillRect(PANEL.x, PANEL.y + PANEL.h - 1, PANEL.w, 1);
+    // legend: who is who
+    const nick = [...d.opp.nick].length > 6 ? [...d.opp.nick].slice(0, 6).join('') : d.opp.nick;
+    text(ctx, nick, BAR.x - 18, BAR.y - 6, FRIEND, 'right', 12);
+    text(ctx, '我', BAR.x - 18, BAR.y + 11, ME, 'right', 12);
+    // track
     const blink = Math.floor(now / 300) % 2 === 0;
     for (let i = 0; i < N; i++) {
       const x = cellX(i), y = BAR.y;
@@ -22051,32 +22262,33 @@ WR.pk = (() => {
         for (let k = 1; k < BAR.cw; k += 3) { ctx.fillRect(x + k, y, 1, 1); ctx.fillRect(x + k, y + BAR.ch - 1, 1, 1); }
         if (i === t.n && !t.fin && !t.left && blink) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, BAR.cw, 1); ctx.fillRect(x, y + BAR.ch - 1, BAR.cw, 1); ctx.fillRect(x, y, 1, BAR.ch); ctx.fillRect(x + BAR.cw - 1, y, 1, BAR.ch); }
       }
+      if (i < me.n) { ctx.fillStyle = '#0c142b'; ctx.fillRect(x, y + BAR.ch, BAR.cw, 1); ctx.fillStyle = ME; ctx.fillRect(x, y + BAR.ch + 1, BAR.cw, 3); }
     }
     // finish flag
-    ctx.fillStyle = '#c9d2e8'; ctx.fillRect(FLAG_X, BAR.y - 14, 1, 24);
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { ctx.fillStyle = (r + c) % 2 ? '#0c142b' : '#ffffff'; ctx.fillRect(FLAG_X + 1 + c * 2, BAR.y - 14 + r * 2, 2, 2); }
-    // my own progress: a thin strip under the friend's bar
-    const span = cellX(N) - BAR.x - BAR.gap;
-    ctx.fillStyle = '#1b2238'; ctx.fillRect(BAR.x, BAR.y + 13, span, 4);
-    ctx.fillStyle = '#ffe37d'; ctx.fillRect(BAR.x, BAR.y + 13, Math.round(span * d.my.n / N), 4);
-    // the friend's student avatar steps along to the cell they reached, 0.35 s a cell, then on to the flag
-    const goal = t.fin ? FLAG_X - 8 : t.n > 0 ? cellX(t.n - 1) + BAR.cw / 2 : BAR.x - 2;
-    if (t.walk === 0) t.walk = BAR.x - 2;
-    const speed = (BAR.cw + BAR.gap) / 0.35;
-    const moving = Math.abs(goal - t.walk) > 0.5;
-    t.walk = moving ? t.walk + Math.sign(goal - t.walk) * Math.min(Math.abs(goal - t.walk), speed * dt) : goal;
-    const hop = t.fin && !t.left ? Math.round(Math.abs(Math.sin(now / 160)) * 3) : 0;
-    ctx.save();
-    if (t.left) ctx.globalAlpha = 0.4;
-    WR.avatar.draw(ctx, d.opp.look, moving ? 'walk' : 'front', Math.floor(now / 170) % 2, Math.round(t.walk), BAR.y - 1 - hop, 1);
-    ctx.restore();
+    ctx.fillStyle = '#c9d2e8'; ctx.fillRect(FLAG_X, BAR.y - 16, 1, BAR.ch + 16);
+    const wave = (t.fin || me.fin) && Math.floor(now / 200) % 2 ? 1 : 0;
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { ctx.fillStyle = (r + c) % 2 ? '#0c142b' : '#ffffff'; ctx.fillRect(FLAG_X + 1 + c * 2, BAR.y - 16 + r * 2 + (c >= 2 ? wave : 0), 2, 2); }
+    // runners: side by side when they stand on the same cell; I am drawn in front
+    const fMove = stepWalk(t, dt), mMove = stepWalk(me, dt);
+    const fx = Math.round(t.walk);
+    let mx = Math.round(me.walk);
+    if (Math.abs(fx - mx) < 9) mx = fx - 9;
+    const feet = BAR.y - 1, frame = Math.floor(now / 170) % 2;
+    const fHop = t.fin && !t.left ? Math.round(Math.abs(Math.sin(now / 160)) * 3) : 0;
+    const mHop = me.fin ? Math.round(Math.abs(Math.sin(now / 160 + 1)) * 3) : 0;
+    WR.avatar.draw(ctx, d.opp.look, fMove ? 'walk' : 'front', frame, fx, feet - fHop, 1);
+    WR.avatar.draw(ctx, d.myLook, mMove ? 'walk' : 'front', frame, mx, feet - mHop, 1);
+    arrow(ctx, fx, feet - fHop - 39, FRIEND);
+    arrow(ctx, mx, feet - mHop - 39, ME);
+    // the friend's bubble sits beside their head
     const think = !t.fin && !t.left && live() && now - t.lastAt > 15000;
     const bubble = t.left ? '…' : t.fin ? '完成！' : think ? '？' : '';
     if (bubble) {
       ctx.font = "10px 'Cubic 11','Microsoft JhengHei',sans-serif";
-      const bw = Math.ceil(ctx.measureText(bubble).width) + 6, bx = Math.round(t.walk - bw / 2), by = BAR.y - 34;
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, bw, 11); ctx.fillRect(Math.round(t.walk) - 1, by + 11, 3, 2);
-      ctx.fillStyle = '#0c142b'; ctx.textAlign = 'center'; ctx.fillText(bubble, Math.round(t.walk), by + 9); ctx.textAlign = 'left';
+      const bw = Math.ceil(ctx.measureText(bubble).width) + 6;
+      const bx = Math.min(PANEL.x + PANEL.w - bw - 2, fx + 9), by = feet - 31;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, bw, 11); ctx.fillRect(bx - 2, by + 6, 2, 2);
+      ctx.fillStyle = '#0c142b'; ctx.textAlign = 'center'; ctx.fillText(bubble, bx + bw / 2, by + 9); ctx.textAlign = 'left';
     }
     // 3, 2, 1, 開始！
     const left = (d.liveAt - now) / 1000;
@@ -22088,11 +22300,10 @@ WR.pk = (() => {
   }
 
   // ---------------------------------------------------------- panel ----
-  function Cells({ cells, me }) {
-    return h('span', { className: 'pk-cells' }, cells.map((c, i) => h('i', { key: i, className: 'is-' + c.state, style: { '--i': i } },
-      c.bolt ? h('em', null, '⚡'.repeat(c.bolt)) : null)));
+  function Cells({ cells }) {
+    return h('span', { className: 'pk-cells' }, cells.map((c, i) => h('i', { key: i, className: 'is-' + c.state, style: { '--i': i } })));
   }
-  function Score({ to }) {
+  function Count({ to }) {
     const [v, setV] = R.useState(0);
     R.useEffect(() => {
       let raf = 0; const t0 = performance.now() + 1500;
@@ -22100,9 +22311,10 @@ WR.pk = (() => {
       raf = requestAnimationFrame(step);
       return () => cancelAnimationFrame(raf);
     }, [to]);
-    return h('span', { className: 'pk-score' }, v);
+    return h('span', { className: 'pk-score' }, v, h('small', null, ' 題'));
   }
-  // The pop-up result box: waiting while the friend runs, then both bars flip open and the scores roll.
+  const clock = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${String(s % 60).padStart(2, '0')} 秒`; };
+  // The pop-up result box: waiting while the friend runs, then both rows flip open and the counts roll.
   function Result({ onExit }) {
     const st = useStore();
     const d = st.duel;
@@ -22110,7 +22322,6 @@ WR.pk = (() => {
     if (!d) return null;
     const r = d.result;
     const me = WR.member.nick();
-    const myLook = WR.member.myLook();
     if (!r) {
       const mine = tally(d.run, d.my.ans);
       return h('div', { className: 'wr-win pk-done', 'data-result': 'wait', role: 'dialog', 'aria-live': 'polite' },
@@ -22121,59 +22332,74 @@ WR.pk = (() => {
     }
     const title = { win: '勝利！', lose: '好可惜！', tie: '平手！', void: '這場不算' }[r.outcome];
     const pts = r.pts;
-    const ptsLine = !pts ? '' : pts.friendly ? `友誼賽：答對的題目照樣計點（+${pts.right}）` : pts.capped ? '今天和他比賽的點數拿滿囉' : `榮譽點 +${pts.pk + pts.right}`;
+    const ptsLine = !pts ? '' : pts.friendly ? `友誼賽 ⭐+${pts.right}` : pts.capped ? '今天點數滿了' : `⭐ +${pts.pk + pts.right} 點`;
+    // The friend's row never shows their wrong answers, only the ones they got right.
+    const theirCells = r.theirs.cells.map((c) => (c.state === 'right' ? c : { state: 'none' }));
+    const side = (isMe, look, name, t) => h('div', { className: 'pk-side' + (isMe ? ' is-me' : '') },
+      h(WR.member.Face, { look, size: 96 }), h('b', null, name),
+      t.hidden ? h('span', { className: 'pk-score' }, '—') : h(Count, { to: t.right }),
+      h('small', { className: 'pk-time', title: '答對的題目一共用了多久' }, t.hidden ? '提早離開' : t.right ? `⏱ ${clock(t.ms)}` : ''));
     return h('div', { className: 'wr-win pk-done', 'data-result': r.outcome === 'void' ? 'tie' : r.outcome, role: 'dialog', 'aria-live': 'polite' },
       h('div', { className: 'pk-title' }, title),
-      h('div', { className: 'pk-vs' },
-        h('div', { className: 'pk-side is-me' }, h(WR.member.Face, { look: myLook, size: 96 }), h('b', null, me), h(Score, { to: r.mine.score }), h('small', null, `答對 ${r.mine.right} / ${N}`)),
-        h('i', { className: 'pk-versus' }, 'VS'),
-        h('div', { className: 'pk-side' }, h(WR.member.Face, { look: d.opp.look, size: 96 }), h('b', null, d.opp.nick),
-          r.theirs.hidden ? h('span', { className: 'pk-score' }, '—') : h(Score, { to: r.theirs.score }), h('small', null, r.theirs.hidden ? '提早離開' : `答對 ${r.theirs.right} / ${N}`))),
+      h('div', { className: 'pk-vs' }, side(true, d.myLook, me, r.mine), h('i', { className: 'pk-versus' }, 'VS'), side(false, d.opp.look, d.opp.nick, r.theirs)),
       h('div', { className: 'pk-reveal' },
         h('div', { className: 'pk-row is-me' }, h('b', null, '我'), h(Cells, { cells: r.mine.cells })),
-        h('div', { className: 'pk-row' }, h('b', null, d.opp.nick), h(Cells, { cells: r.theirs.cells }))),
+        h('div', { className: 'pk-row' }, h('b', null, d.opp.nick), h(Cells, { cells: theirCells }))),
       h('p', { className: 'pk-cheer' }, r.line, ptsLine && h('small', null, '　' + ptsLine)),
+      r.games >= 3 && h('p', { className: 'pk-cheer pk-rest' }, `比了 ${r.games} 場囉，起來動一動吧！`),
       d.emotes.length > 0 && h('p', { className: 'pk-cheer' }, `${d.opp.nick}送你：${d.emotes.slice(-5).join(' ')}`),
+      r.outcome !== 'void' && !d.their.left && h('div', { className: 'pk-thanks' },
+        [['🙏', '謝謝'], ['👍', '好厲害']].map(([e, say]) => h('button', { key: e, type: 'button', className: 'wr-mini', disabled: d.thanked.includes(e), onClick: () => thank(e) }, `${e} ${say}`))),
       h('div', { className: 'qz-done-actions' },
         r.outcome !== 'void' && !d.their.left && h('button', { type: 'button', className: 'wr-start', disabled: d.again.me, onClick: again }, d.again.me ? '等對方按…' : d.again.them ? '再比一場！（對方在等）' : '再比一場'),
-        h('button', { type: 'button', className: 'wr-mini', onClick: onExit }, '回房間')));
+        h('button', { type: 'button', className: 'wr-mini', onClick: onExit }, '回房間')),
+      r.fix.length > 0 && h('div', { className: 'pk-fix' },
+        h('b', { className: 'pk-fix-title' }, `📖 一起訂正（${r.fix.length} 題）`),
+        h('ul', { className: 'qz-review' }, r.fix.map(({ item }) => h('li', { key: item.id, className: 'is-wrong' },
+          h('b', null, [item.ctx, item.q, item.listen ? '' : item.pic].filter(Boolean).join(' ')),
+          h('span', null, '答案 ' + item.a + (item.tip ? ' · ' + item.tip : '')))))));
   }
 
   // ---------------------------------------------------------- cards ----
   function Cards() {
     const st = useStore();
     const root = R.useRef(null);
-    const card = st.setup ? 'setup' : st.offer ? 'offer' : null;
-    R.useLayoutEffect(() => { if (card) root.current?.querySelector('.wr-start')?.focus({ preventScroll: true }); }, [card]);
+    const card = st.setup ? 'setup' : st.offer && !st.offer.again ? 'offer' : null;
+    R.useLayoutEffect(() => { if (card) root.current?.querySelector('.pk-go, .pk-alert-go')?.focus({ preventScroll: true }); }, [card]);
     if (st.setup) {
       const s = st.setup;
       const units = unitsOf(s.subj, s.sem);
-      const cur = courseOf(s.subj).unit;
-      return h('div', { className: 'net-offer is-mine', role: 'dialog', 'aria-label': '學科挑戰', ref: root },
-        h(Keys, { root, onBack: () => { S.setup = null; changed(); } }),
-        h('p', null, h('b', null, '📝 學科挑戰'), h('small', null, `${N} 題，答對越多、越快，分數越高`)),
-        h('div', { className: 'net-subjects' }, SUBJ.filter(([k]) => WR.quiz.has(k)).map(([k, label]) => h('button', { key: k, type: 'button', className: 'net-btn' + (s.subj === k ? ' is-on' : ''), 'aria-pressed': s.subj === k, onClick: () => setSetup({ subj: k }) }, label))),
-        h('div', { className: 'net-subjects' }, [['1a', '一上'], ['1b', '一下']].filter(([k]) => unitsOf(s.subj, k).length).map(([k, label]) => h('button', { key: k, type: 'button', className: 'net-btn' + (s.sem === k ? ' is-on' : ''), 'aria-pressed': s.sem === k, onClick: () => setSetup({ sem: k }) }, label))),
-        h('div', { className: 'net-subjects' },
-          h('button', { type: 'button', className: 'net-btn' + (s.unit === 'mix' ? ' is-on' : ''), 'aria-pressed': s.unit === 'mix', onClick: () => setSetup({ unit: 'mix' }) }, '綜合'),
-          units.some((u) => u.id === cur) && h('button', { type: 'button', className: 'net-btn' + (s.unit === cur ? ' is-on' : ''), 'aria-pressed': s.unit === cur, onClick: () => setSetup({ unit: cur }) }, '目前這關：' + units.find((u) => u.id === cur).place)),
-        h('div', { className: 'net-subjects' }, [1, 2, 3].map((lv) => h('button', { key: lv, type: 'button', className: 'net-btn' + (s.lv === lv ? ' is-on' : ''), 'aria-pressed': s.lv === lv, onClick: () => setSetup({ lv }) }, 'Lv' + lv)),
-          h('button', { type: 'button', className: 'net-btn' + (s.mode === 'own' ? ' is-on' : ''), 'aria-pressed': s.mode === 'own', title: '各自用自己的學期和難度', onClick: () => setSetup({ mode: s.mode === 'own' ? 'same' : 'own' }) }, '各自程度')),
-        h('p', { className: 'net-course' }, titleOf(s) + (s.mode === 'own' ? '（對方用自己的程度）' : '')),
+      const c = courseOf(s.subj);
+      const now = c.sem === s.sem ? c.unit : null;
+      const close = () => { S.setup = null; changed(); };
+      const tile = (id, no, name, extra) => h('button', { key: id, type: 'button', className: 'net-btn pk-unit' + (s.unit === id ? ' is-on' : '') + (extra ? ' ' + extra : ''), 'aria-pressed': s.unit === id, onClick: () => setSetup({ unit: id }) },
+        h('b', null, no), h('span', null, name), id === now && h('small', null, '▶ 現在'));
+      return h('div', { className: 'net-offer is-mine pk-setup', 'data-subject': s.subj, role: 'dialog', 'aria-label': '學科挑戰', ref: root },
+        h(Keys, { root, onBack: close }),
+        h('p', null, h('b', null, '🏁 學科挑戰'), h('small', null, `${N} 題，答對多的贏！`)),
+        h('div', { className: 'net-subjects' }, SUBJ.filter(([k]) => canDuel(k)).map(([k, label]) => h('button', { key: k, type: 'button', className: 'net-btn' + (s.subj === k ? ' is-on' : ''), 'data-subject': k, 'aria-pressed': s.subj === k, onClick: () => setSetup({ subj: k }) }, label))),
+        semsOf(s.subj).length > 1 && h('div', { className: 'net-subjects' }, semsOf(s.subj).map(([k, label]) => h('button', { key: k, type: 'button', className: 'net-btn' + (s.sem === k ? ' is-on' : ''), 'aria-pressed': s.sem === k, onClick: () => setSetup({ sem: k }) }, label))),
+        h('div', { className: 'pk-units', role: 'group', 'aria-label': '關卡' },
+          units.map((u) => tile(u.id, u.no, u.place)),
+          tile('mix', '👑', '綜合', 'is-mix')),
+        h('div', { className: 'net-subjects pk-lvs' }, LVS.map(([lv, label]) => h('button', { key: lv, type: 'button', className: 'net-btn' + (s.lv === lv ? ' is-on' : ''), 'aria-pressed': s.lv === lv, onClick: () => setSetup({ lv }) }, h('b', null, 'Lv' + lv), h('small', null, label)))),
+        h('p', { className: 'net-course' }, titleOf(s)),
         h('div', { className: 'qz-done-actions' },
-          h('button', { type: 'button', className: 'wr-start', onClick: () => sendOffer() }, '送出挑戰'),
-          h('button', { type: 'button', className: 'wr-mini', onClick: () => { S.setup = null; changed(); } }, '取消')));
+          h('button', { type: 'button', className: 'wr-start pk-go', onClick: () => sendOffer() }, '送出挑戰 ▶'),
+          h('button', { type: 'button', className: 'wr-mini', onClick: close }, '取消')));
     }
     if (st.offer && !st.offer.again) {
       const o = st.offer;
-      return h('div', { className: 'net-offer', role: 'dialog', 'aria-label': '收到學科挑戰', ref: root },
-        h(Keys, { root, onBack: () => answerOffer(false) }),
-        h(WR.member.Face, { look: o.look, size: 48, className: 'mb-face-sm' }),
-        h('p', null, h('b', null, o.nick), '想跟你比一場學科挑戰！', h('small', null, titleOf(o) + (o.mode === 'own' ? '（用你自己的程度）' : ''))),
-        h('div', { className: 'qz-done-actions' },
-          h('button', { type: 'button', className: 'wr-start', onClick: () => answerOffer(true) }, '接受'),
-          o.mode !== 'own' && h('button', { type: 'button', className: 'wr-mini', title: '改用自己的學期和難度', onClick: () => answerOffer(true, true) }, '用我的程度'),
-          h('button', { type: 'button', className: 'wr-mini', onClick: () => answerOffer(false) }, '下次')));
+      return h(R.Fragment, null,
+        h('div', { className: 'pk-alarm', 'aria-hidden': true }),
+        h('div', { className: 'net-offer is-alert' + (o.ring ? ' is-ring' : ''), 'data-subject': o.subj, role: 'alertdialog', 'aria-label': `${o.nick}找你比賽`, ref: root, style: { '--offer-s': OFFER_TTL / 1000 + 's' } },
+          h(Keys, { root, onBack: () => answerOffer(false) }),
+          h('button', { type: 'button', className: 'pk-alert-go', onClick: () => answerOffer(true) },
+            h('i', { className: 'pk-bang', 'aria-hidden': true }, '!'),
+            h(WR.member.Face, { look: o.look, size: 48, className: 'mb-face-sm' }),
+            h('span', { className: 'pk-alert-text' }, h('b', null, o.nick), '找你比賽！', h('small', null, titleOf(o))),
+            h('em', { className: 'pk-alert-ok' }, '好！')),
+          h('button', { type: 'button', className: 'pk-alert-no', onClick: () => answerOffer(false) }, '✕ 下次')));
     }
     return null;
   }
@@ -22187,6 +22413,35 @@ WR.pk = (() => {
     return null;
   }
 
+  // The capsule's 🏁 key. While my challenge waits it counts down (tap = cancel).
+  const hinted = new Set();
+  function Button() {
+    const st = useStore();
+    const n = WR.net.useNet();
+    const [, tick] = R.useState(0);
+    const pend = st.pending && !st.pending.again ? st.pending : null;
+    R.useEffect(() => { if (!pend) return undefined; const t = window.setInterval(() => tick((x) => x + 1), 1000); return () => window.clearInterval(t); }, [pend?.m]);
+    const o = WR.net.other();
+    const code = n.room?.code;
+    // Two in the room and nobody has challenged for 20 s: point at the button once.
+    R.useEffect(() => {
+      if (!o || !code || hinted.has(code)) return undefined;
+      const t = window.setTimeout(() => {
+        if (S.duel || S.pending || S.offer || S.setup || hinted.has(code)) return;
+        hinted.add(code); S.hintAt = Date.now();
+        toast('按 🏁 挑戰，和朋友比賽！');
+        changed(); window.setTimeout(changed, 2100);
+      }, 20000);
+      return () => window.clearTimeout(t);
+    }, [o?.uid, code]);
+    const left = pend ? Math.max(0, Math.ceil((pend.at + OFFER_TTL - Date.now()) / 1000)) : 0;
+    const away = !!o && (o.st === 'quiz' || o.st === 'pk');
+    const hint = Date.now() - st.hintAt < 2000;
+    return h('button', { type: 'button', className: 'net-btn net-duel' + (pend ? ' is-wait' : '') + (!o || away ? ' is-idle' : '') + (hint ? ' is-hint' : ''),
+      'aria-label': pend ? `取消挑戰（剩 ${left} 秒）` : '學科挑戰', title: pend ? '按一下取消' : !o ? '等朋友進房' : away ? `${o.nick}在答題` : '學科挑戰', onClick: tap },
+      pend ? `⏳ ${left}` : '🏁 挑戰', away && !pend && h('i', { className: 'net-duel-badge', 'aria-hidden': true }, st.notify ? '🔔' : '📝'));
+  }
+
   // ---------------------------------------------------------- screen ----
   function useActive() { const st = useStore(); return st.duel; }
   function Screen({ duel }) {
@@ -22196,7 +22451,7 @@ WR.pk = (() => {
     return h(WR.quiz.Screen, { run: duel.run, heroId, shell: look.shell, duel, onExit: exit, onAgain: again });
   }
 
-  return { openSetup, sendOffer, answerOffer, answer, finish, quit, again, live, busy, queueEmote, drawBar, Result, Cards, Screen, useActive,
+  return { tap, openSetup, sendOffer, cancelOffer, answerOffer, answer, finish, quit, again, live, busy, queueEmote, drawBar, Result, Cards, Button, Screen, useActive,
     limitOf: (item, lv) => (LIMIT[item.lv ?? lv] ?? 30) + (item.ctx ? 10 : 0), get state() { return S; }, N };
 })();
 
