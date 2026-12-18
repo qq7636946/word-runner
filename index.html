@@ -2462,7 +2462,7 @@ body { margin: 0; color: #f2f4ff; }
   flex-direction:column;
   gap:clamp(5px,1cqw,8px);
 }
-.room-auto,.room-score,.room-note {
+.room-auto,.room-choose,.room-score,.room-note {
   display:flex;
   justify-content:center;
   align-items:center;
@@ -2475,6 +2475,13 @@ body { margin: 0; color: #f2f4ff; }
 }
 .room-ui .room-actions button {min-height:26px;white-space:nowrap}
 .room-ui .room-auto {color:#ffdf75}
+.room-ui .room-choose {
+  color:#132143; text-shadow:none; letter-spacing:0;
+  padding:.45em .5em .53em; border-radius:5px;
+  background:linear-gradient(#ffea88,#ffc449);
+  box-shadow:inset 0 2px #fff5b3,inset 0 -3px #d78027,0 2px #070a1e;
+}
+.room-ui .room-choose:active {transform:translateY(1px)}
 .room-ui .room-auto[aria-pressed=true] {color:#6bffd6}
 .room-score {position:absolute;top:4%;right:2%;color:#ffe37d;flex-direction:column;gap:.26em;white-space:nowrap;max-width:19%}
 .room-score b {color:white;font-weight:normal}
@@ -3689,6 +3696,8 @@ body:has(.mb-modal) { overflow: hidden; }
   animation-name: net-rise;                 /* net-cap would pull it back to the centre */
 }
 .net-bar.is-off .net-find { height: var(--auto-h); padding: 0 .58em; border-radius: 3px; letter-spacing: .045em; }
+/* 選取英雄 sits under 找朋友 when the 找朋友 key shares the top-left corner */
+.room-stage:has(.net-bar.is-off) .room-choose { margin-top: calc(max(26px, 1.98em) + clamp(5px, 1cqw, 8px)); }
 .net-dot {
   flex: none; width: max(7px, .6em); height: max(7px, .6em); border-radius: 2px;
   background: #2a3150; box-shadow: inset 0 0 0 2px #8a93b5, 0 0 0 1px #0e1636;
@@ -17795,12 +17804,18 @@ WR.rooms = (() => {
     bar.dataset.room=r.subject;
     bar.innerHTML='<div class="room-actions">'+
       '<button class="room-auto" type="button" data-room-act="auto" title="切換自動或手動戰鬥"></button>'+
+      '<button class="room-choose" type="button">選取英雄</button>'+
       '</div>'+
       '<div class="room-score"><span></span><b></b><i></i></div><span class="room-note" role="status"></span>'+
       '<div class="room-keys" role="group" aria-label="練習房戰鬥操作"></div>';
     const dock=bar.querySelector('.room-keys');
     const mode=bar.querySelector('.room-auto'), score=bar.querySelector('.room-score');
     const note=bar.querySelector('.room-note');
+    bar.querySelector('.room-choose').addEventListener('click', () => {
+      if (!enabled()) return;
+      E.unlockAudio();
+      onChooseHero?.();
+    });
     const buttons=actions.map((action,i)=>{
       const b=document.createElement('button');
       b.type='button';
