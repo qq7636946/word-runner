@@ -4398,26 +4398,9 @@ body:has(.mb-modal) { overflow: hidden; }
 }
 .mb-gate-card { display: flex; flex-direction: column; align-items: center; gap: 12px; width: min(100%, 400px); text-align: center; }
 .mb-gate .subject-logo { display: block; width: min(100%, 320px); filter: drop-shadow(0 4px 0 #070e21); }
-.mb-gate-kids {
-  --kid: 96px;
-  position: relative;
-  display: flex; align-items: flex-end; justify-content: center;
-  gap: 6px; margin: 4px 0 0;
-}
-.mb-gate-kids::before, .mb-gate-kids::after {
-  content: ""; position: absolute; bottom: -3px;
-  width: calc(var(--kid) * .68); height: 9px;
-  background: #080f22; border-radius: 50%;
-}
-.mb-gate-kids::before { left: calc(var(--kid) * .16); }
-.mb-gate-kids::after { right: calc(var(--kid) * .16); }
-@media (max-height: 740px), (max-width: 480px) { .mb-gate-kids { --kid: 80px; } }
-@media (max-height: 610px) { .mb-gate-kids { --kid: 64px; } }
-.mb-gate-kids canvas { position: relative; z-index: 1; width: var(--kid); height: auto; image-rendering: pixelated; animation: mb-gate-hop 1.4s steps(1) infinite; }
-.mb-gate-kids canvas + canvas { animation-delay: -.7s; }
-@keyframes mb-gate-hop { 50% { transform: translateY(-4px); } }
+/* logo, then the slogan alone: no characters on this screen */
 .mb-gate h1 {
-  margin: 0; font-size: clamp(24px, 6.5vw, 30px); font-weight: 1000; letter-spacing: .12em; text-indent: .12em;
+  margin: 14px 0 6px; font-size: clamp(26px, 7vw, 33px); font-weight: 1000; letter-spacing: .12em; text-indent: .12em;
   color: #ffe298; text-shadow: 0 3px #a55b31, 0 5px #070e21;
 }
 .mb-gate p { margin: 0; font-size: 15px; line-height: 1.65; }
@@ -4426,7 +4409,7 @@ body:has(.mb-modal) { overflow: hidden; }
 .mb-gate-warn p { color: #ffe2a8; font-size: 14px; }
 .mb-gate-err { color: #ff9c98; font-weight: 700; }
 .mb-gate .mb-gate-fine { font-size: 12.5px; color: #8796bd; }
-@media (prefers-reduced-motion: reduce) { .mb-gate-kids canvas { animation: none; } }
+
 
 /* https://github.com/ACh-K/Cubic-11
 [Cubic 11]
@@ -21134,17 +21117,6 @@ WR.member = (() => {
     if (!WR.net.needLogin()) return children;
     return h(R.Fragment, null, h(SignIn, { net }), h(Layer));
   }
-  function Figure({ look, scale = 4 }) {
-    const ref = R.useRef(null);
-    const s = WR.avatar.sprite(look, 'front', 0);
-    R.useLayoutEffect(() => {
-      const g = ref.current.getContext('2d');
-      g.imageSmoothingEnabled = false;
-      g.clearRect(0, 0, ref.current.width, ref.current.height);
-      g.drawImage(s, 0, 0, ref.current.width, ref.current.height);
-    }, [s]);
-    return h('canvas', { ref, width: s.width * scale, height: s.height * scale, 'aria-hidden': true });
-  }
   function SignIn({ net }) {
     const [busy, setBusy] = R.useState(false);
     const [err, setErr] = R.useState('');
@@ -21165,7 +21137,6 @@ WR.member = (() => {
     return h('main', { className: 'mb-gate' },
       h('div', { className: 'mb-gate-card' },
         h(WR.atlas.Logo),
-        h('div', { className: 'mb-gate-kids' }, h(Figure, { look: 'girl' }), h(Figure, { look: 'boy' })),
         h('h1', null, '歡迎來冒險！'),
         h('p', null, '請爸爸、媽媽或老師幫忙，用 Google 帳號登入。成績會存在雲端，換一台裝置也找得回來。'),
         h('button', { type: 'button', className: 'wr-start mb-google', disabled: busy || !net.ready, onClick: go },
