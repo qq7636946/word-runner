@@ -2255,9 +2255,15 @@ body { margin: 0; color: #f2f4ff; }
   -webkit-tap-highlight-color:transparent;
 }
 .room-ui button:focus-visible {outline:2px solid white;outline-offset:-2px}
-.room-auto,.room-score,.room-note {
+.room-actions {
   position:absolute;
   top:4%;
+  left:2%;
+  display:flex;
+  flex-direction:column;
+  gap:clamp(5px,1cqw,8px);
+}
+.room-auto,.room-choose,.room-score,.room-note {
   display:flex;
   justify-content:center;
   align-items:center;
@@ -2268,11 +2274,12 @@ body { margin: 0; color: #f2f4ff; }
   letter-spacing:.045em;
   font-variant-numeric:tabular-nums;
 }
-.room-ui .room-auto {left:2%;color:#ffdf75}
+.room-ui .room-actions button {min-height:26px;white-space:nowrap}
+.room-ui .room-auto {color:#ffdf75}
 .room-ui .room-auto[aria-pressed=true] {color:#6bffd6}
-.room-ui .room-auto:before {content:"";position:absolute;inset:-7px -5px}
-.room-score {right:2%;color:#ffe37d;}
-.room-note {top:32%;left:50%;transform:translateX(-50%);font-size:1.05em;color:#ffe98a;}
+.room-ui .room-choose {color:#ffe7a4;background:#252347ee}
+.room-score {position:absolute;top:4%;right:2%;color:#ffe37d;}
+.room-note {position:absolute;top:32%;left:50%;transform:translateX(-50%);font-size:1.05em;color:#ffe98a;}
 .room-note:empty {display:none}
 /* ---- practice-room controls live on the handheld itself ----
    D-pad ← → walk, ↑ jump; A attack, B skill; START ultimate (keyboards: A D / ← →, W / ↑, J, K, L).
@@ -14339,17 +14346,25 @@ WR.rooms = (() => {
   }
 
   // Shared tap/keyboard controls. Keep UI refresh independent of React renders.
-  function bind(w,root,enabled=()=>true) {
+  function bind(w,root,{enabled=()=>true,onChooseHero}) {
     const r=w.lobby, p=r.player;
     const bar=document.createElement('div');
     bar.className='room-ui';
     bar.dataset.room=r.subject;
-    bar.innerHTML='<button class="room-auto" type="button" data-room-act="auto" title="切換自動或手動戰鬥"></button>'+
+    bar.innerHTML='<div class="room-actions">'+
+      '<button class="room-auto" type="button" data-room-act="auto" title="切換自動或手動戰鬥"></button>'+
+      '<button class="room-choose" type="button">選英雄</button>'+
+      '</div>'+
       '<output class="room-score" aria-label="擊倒數"></output><span class="room-note" role="status"></span>'+
       '<div class="room-keys" role="group" aria-label="練習房戰鬥操作"></div>';
     const dock=bar.querySelector('.room-keys');
     const mode=bar.querySelector('.room-auto'), score=bar.querySelector('.room-score');
     const note=bar.querySelector('.room-note');
+    bar.querySelector('.room-choose').addEventListener('click', () => {
+      if (!enabled()) return;
+      E.unlockAudio();
+      onChooseHero();
+    });
     const buttons=actions.map((action,i)=>{
       const b=document.createElement('button');
       b.type='button';
@@ -14541,9 +14556,9 @@ WR.rooms = (() => {
     command(w,pad[key]);
     return true;
   }
-  function Stage({world,active=true}) {
+  function Stage({world,active=true,onChooseHero}) {
     const root=R.useRef(null);
-    R.useLayoutEffect(()=>active?bind(world,root.current):undefined,[world,active]);
+    R.useLayoutEffect(()=>active?bind(world,root.current,{onChooseHero}):undefined,[world,active,onChooseHero]);
     return h('div',{className:'room-stage',ref:root},
       h(WorldCanvas,{world,tick,overlay:WR.app.drawRoomTitle,label:'練習房 · 十字鍵 ← → 移動、↑ 跳躍，A 普攻，B 技能，START 大招'}));
   }
@@ -14581,7 +14596,7 @@ WR.Mandarin = (() => {
     // across tab changes and only swap the visible layers.
     const scene = R.useMemo(() => h('div',{className:'zh-island',dangerouslySetInnerHTML:stage}),[]);
     const controls = R.useMemo(() => h('div',{className:'zh-island zh-controls',dangerouslySetInnerHTML:deck}),[]);
-    R.useLayoutEffect(() => attach(input, {practice,active,setMode,setHome,setCount,record,setTab:menu.setTab}), []);
+    R.useLayoutEffect(() => attach(input, {practice,active,setMode,setHome,setCount,record,setTab:menu.setTab,openHeroes:menu.openHeroes}), []);
     R.useLayoutEffect(() => {
       const w = practice.current;
       WR.rooms.clearInput(w);
@@ -15621,7 +15636,7 @@ WR.Mandarin = (() => {
     });
     ui.practice.current=practice;
     const roomActive=()=>ui.active.current && state.screen==='home' && !document.querySelector('#controlDeck .deck-modal:not(.hidden)');
-    const leaveRoom=WR.rooms.bind(practice,document.getElementById('stageWrap'),roomActive);
+    const leaveRoom=WR.rooms.bind(practice,document.getElementById('stageWrap'),{enabled:roomActive,onChooseHero:ui.openHeroes});
     const ctx = canvas.getContext('2d');
     const CW = 480, CH = 270;
     let frame = 0;
@@ -16159,7 +16174,7 @@ WR.MathQuest = (() => {
       ? h(WorldCanvas,{world:stage,tick:(dt,w)=>E.step(w,dt),label:'發條騎士與金字塔'})
       : menu.tab === 'heroes'
         ? menu.stage('desert','math')
-        : h(WR.rooms.Stage,{world:stage,active:menu.tab==='play'});
+        : h(WR.rooms.Stage,{world:stage,active:menu.tab==='play',onChooseHero:menu.openHeroes});
     const button=(label,click)=>h('button',{className:'wr-start mq-start',onClick:click},label);
     let controls;
     if(home) controls=h('div',{className:'wr-win wr-home'},
@@ -16573,6 +16588,12 @@ WR.app = (() => {
   // All subjects share this navigation, matchup, selection stage and roster.
   function useHome(panelRef, heroId, onHero, place, bossKind, mistakeCount, foeName) {
     const [tab, setTab] = R.useState('play');
+    const moveFocusToHeroes = R.useRef(false);
+    const openHeroes = R.useCallback(() => {
+      moveFocusToHeroes.current = true;
+      setTab('heroes');
+      E.sfx('cursor');
+    }, []);
     const chooseHero = id => {
       setPref('wr-hero', id);
       onHero(id);
@@ -16594,6 +16615,10 @@ WR.app = (() => {
       const card = panel.querySelector('.wr-herocard.is-on');
       const tabs = panel.querySelector('.wr-tabs');
       if (card && tabs) panel.scrollTop = card.offsetTop - tabs.offsetHeight - 10;
+      if (moveFocusToHeroes.current) {
+        tabs?.querySelector('[aria-selected="true"]')?.focus({preventScroll: true});
+        moveFocusToHeroes.current = false;
+      }
     }, [tab, heroId]);
 
     function handle(a) {
@@ -16612,7 +16637,7 @@ WR.app = (() => {
         TABS.map(([k, label]) => h('button', { key: k, type: 'button', role: 'tab', 'aria-selected': tab === k, className: `wr-tab${tab === k ? ' is-on' : ''}`, onClick: () => { setTab(k); E.sfx('cursor'); } }, label)),
         h('span', { className: 'wr-tabkey', 'aria-hidden': 'true' }, 'R'));
     const matchup = tab === 'play' && h('div', { className: 'wr-matchup' },
-          h('button', { type: 'button', className: 'wr-heroline', 'aria-label': '更換英雄，目前為' + info.zh, onClick: () => setTab('heroes') },
+          h('button', { type: 'button', className: 'wr-heroline', 'aria-label': '更換英雄，目前為' + info.zh, onClick: openHeroes },
             h(HeroThumb, { id: heroId, active: true }),
             h('span', { className: 'wr-heroline-text' },
               h('b', { style: { color: meta.color } }, meta.name ?? heroId.toUpperCase()),
@@ -16639,7 +16664,7 @@ WR.app = (() => {
           on && h('span', { className: 'wr-herocard-badge' }, 'SELECTED'));
       }));
     const stage = (theme, place) => h(HeroStage, {theme, place, heroId, onSelect: chooseHero});
-    return {tab, setTab, tabs, matchup, heroes, stage, handle};
+    return {tab, setTab, tabs, matchup, heroes, stage, handle, openHeroes};
   }
 
   // Store a short local run history for subjects without the English progress database.
@@ -16751,7 +16776,7 @@ WR.app = (() => {
       shell, panelRef,
       screen: tab === 'heroes'
         ? menu.stage(nextTheme)
-        : h(WR.rooms.Stage, {world:w,active:tab==='play'}),
+        : h(WR.rooms.Stage, {world:w,active:tab==='play',onChooseHero:menu.openHeroes}),
       panel,
     });
   }
