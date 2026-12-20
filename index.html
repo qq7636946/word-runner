@@ -3732,9 +3732,6 @@ body:has(.mb-modal) { overflow: hidden; }
 .net-duel-badge { position: absolute; top: -9px; right: -8px; font-style: normal; font-size: 15px; line-height: 1; }
 .net-bar .net-emote-open { padding: 0; font-size: 1.2em; height: max(26px, 1.84em); min-width: max(26px, 1.84em); }
 :is(.net-bar, .net-chat) .net-btn[aria-expanded="true"] { background: #33407a; box-shadow: inset 0 0 0 2px #ffe37d, 0 1px #0e1534; }
-/* sparring switch: teal when on, dim when off (both players must switch it on) */
-.net-bar .net-spar { color: #9aa6c8; background: #232c4e; box-shadow: inset 0 0 0 1px #4a587f, 0 2px #0e1534; }
-.net-bar .net-spar:is(.is-on, [aria-pressed="true"]) { color: #6bffd6; background: #164c45; box-shadow: inset 0 0 0 2px #6bffd6, 0 2px #0e1534; }
 /* 「小熊在數學房 ▶ 過去」: a sign hanging under the capsule, so it never squeezes the code */
 .net-bar .net-go {
   position: absolute; top: calc(100% + 4px); left: 50%; transform: translateX(-50%);
@@ -3848,7 +3845,6 @@ body:has(.mb-modal) { overflow: hidden; }
 /* tighter stages: the code always stays whole. 切磋 is never an icon-only button (a grey ⚔ circle
    reads as ✕ = close); where its words don't fit it is left to 會員中心 › 設定. */
 @container (max-width: 720px) {
-  .net-bar .net-spar { display: none; }
 }
 /* portrait phones: dot, code and icons; chat shows 2 subtitle lines */
 @container (max-width: 460px) {
@@ -4370,7 +4366,7 @@ body:has(.mb-modal) { overflow: hidden; }
 @media (forced-colors: active) {
   .wr-me-face, .mb-face, .mb-face-sm, .mb-rank-badge { border: 2px solid CanvasText; }
   .mb-tiers > li.is-on, .pk-side, .pk-done, .net-offer, .net-toast, .net-bar, .net-say { border: 2px solid CanvasText; }
-  .mb-modal .mb-toggle[aria-pressed="true"], .net-bar .net-spar[aria-pressed="true"], .net-offer .net-btn:is(.is-on, [aria-pressed="true"]) { outline: 3px solid Highlight; }
+  .mb-modal .mb-toggle[aria-pressed="true"], .net-offer .net-btn:is(.is-on, [aria-pressed="true"]) { outline: 3px solid Highlight; }
   .pk-cells > i.is-right { background: Highlight; }
   .pk-cells > i.is-wrong { background: GrayText; }
 }
@@ -8850,6 +8846,14 @@ WR.encounters=(()=>{
       TXT.set(key, t);
     }
     const x0 = o.align === 'center' ? x - t.w / 2 : o.align === 'right' ? x - t.w : x;
+    const tf = ctx.getTransform ? ctx.getTransform() : null;
+    if (tf && tf.a < 0) {   // drawn inside a mirrored fighter: flip the words back around their middle
+      const mid = Math.round(x0 + t.w / 2);
+      ctx.save(); ctx.translate(mid * 2, 0); ctx.scale(-1, 1);
+      ctx.drawImage(t.c, Math.round(x0) - t.pad, Math.round(y) - t.pad);
+      ctx.restore();
+      return t.w;
+    }
     ctx.drawImage(t.c, Math.round(x0) - t.pad, Math.round(y) - t.pad);
     return t.w;
   }
@@ -16211,9 +16215,19 @@ WR.engine = (() => {
     const want = b && b.visible && b.phase === 2 ? 1 : 0;
     w.phase2Blend += U.clamp(want - w.phase2Blend, -sdt * 0.9, sdt * 0.9);
     if (w.fx) { try { w.fx.update(sdt); } catch (err) { if (!step._warned) { step._warned = true; console.warn(err); } } }
+    // 雙人房 fighters each play their own moves (WR.net): one effects player per player.
+    if (w.extraFx) for (const x of w.extraFx) { try { x.fx.update(sdt); } catch (err) { if (!step._warned) { step._warned = true; console.warn(err); } } }
   }
 
   function safeFx(w, layer, ctx) {
+    // A fighter facing left plays its moves in a mirrored stage (the effects are drawn for a target on the right),
+    // so its back / front layers are flipped here; full-screen banners stay readable.
+    if (w.extraFx) for (const x of w.extraFx) {
+      const flip = x.mirror && layer !== 'screen';
+      if (flip) { ctx.save(); ctx.translate(WR.W, 0); ctx.scale(-1, 1); }
+      try { x.fx.draw(ctx, layer); } catch (err) { if (!safeFx._warned) { safeFx._warned = true; console.warn(err); } }
+      if (flip) ctx.restore();
+    }
     if (!w.fx) return;
     try { w.fx.draw(ctx, layer); } catch (err) { if (!safeFx._warned) { safeFx._warned = true; console.warn(err); } }
   }
@@ -17641,7 +17655,7 @@ WR.rooms = (() => {
   }
   const automatic=r=>!r.locked && r.clock>=r.until;
   const rest=r=>r.arena?ARENA_REST:REST;
-  const busy=w=>!!w.fx?.busy();
+  const busy=w=>!!w.fx?.busy() || !!WR.net?.duelBusy?.(w);
   function spawn(w) {
     const r=w.lobby;
     const n=r.wave++, encounter=r.encounter=WR.encounters.at(r.subject,n);
@@ -17675,23 +17689,28 @@ WR.rooms = (() => {
   function cast(w,action) {
     const r=w.lobby, p=r.player, enemy=w.enemy;
     if(busy(w) || w.hero.override?.net) return;
-    // A friend in reach (切磋 on for both) is hit instead of the monster; skill cooldown and ultimate charge are shared.
-    const friend=!automatic(r) && WR.net?.peerTarget(w,action);
-    if(!friend && !enemy?.visible) {
-      // 雙人房 (no monster): A still swings in the air so the button never feels dead; B / START wait for the friend.
-      if(r.arena && action==='attack') WR.net?.swing(w,'attack');
-      else if(r.arena) hint(r,'走近朋友再出招');
+    if(r.arena) {
+      // 雙人房: every move (A, B skill, START ultimate) goes at the friend with its real effects, from anywhere on
+      // the stage; landed hits fill the ultimate. When fighting is off, A still swings in the air.
+      if(automatic(r)) return;
+      if(action==='ultimate' && p.charge<MAX) return hint(r,'再打中 '+(MAX-p.charge)+' 下就能放大絕');
+      if(action==='skill' && p.cooldown>0) return hint(r,'技能冷卻中');
+      const move=action==='attack'?E.strikeType(w.hero.id,r.swings+1):action;
+      if(!WR.net?.duelCast(w,move)) { if(action==='attack') WR.net?.swing(w,'attack'); return; }
+      if(action==='attack') r.swings++;
+      if(action==='ultimate') p.charge=0;
+      if(action==='skill') p.cooldown=COOLDOWN;
+      if(move!=='attack'){
+        const info=WR.app.HERO_INFO[w.hero.id];
+        hint(r,move==='ultimate'?info.ult:move==='skill'?info.skill:info.proc);
+      }
       return;
     }
+    if(!enemy?.visible) return;
     if(action==='ultimate' && p.charge<MAX) return hint(r,'再擊倒 '+(MAX-p.charge)+' 隻');
     if(action==='skill' && p.cooldown>0) return hint(r,'技能冷卻中');
     if(action==='ultimate') p.charge=0;
     if(action==='skill') p.cooldown=COOLDOWN;
-    if(friend){
-      if(action==='attack')action=E.strikeType(w.hero.id,++r.swings);
-      WR.net.strikePeer(w,action,friend);
-      return;
-    }
     w.hero.faceLeft=false;
     const target={kind:'monster',id:enemy.qid};
     const id=w.hero.id, snap=E.snapshot(enemy), card={...w.card};
@@ -21326,8 +21345,7 @@ WR.member = (() => {
           h('button', { type: 'button', className: 'wr-mini', 'aria-label': '下一個角色', onClick: () => setLook(nextLook(1)) }, '▶'))),
       h('div', { className: 'mb-set' }, h('span', null, '年級'),
         h('div', { className: 'mb-gradepick', role: 'group', 'aria-label': '年級' }, [1, 2, 3, 4, 5, 6].map((g) => h('button', { key: g, type: 'button', className: 'wr-mini' + (p.grade === g ? ' is-on' : ''), 'aria-pressed': p.grade === g, onClick: () => { update({ grade: g, gradeYear: WR.catalog.schoolYear(), gradeAt: Date.now() }); WR.net.publishProfile(); } }, '一二三四五六'[g - 1])))),
-      toggle(p.sparLock ? '切磋（家長已鎖住）' : '切磋（同房間可以互打，不會輸）', p.spar && !p.sparLock, () => WR.net.setSpar(!p.spar), p.sparLock),
-      toggle('雙人房（朋友來了清空怪物、一人一邊）', p.arena !== false, () => { update({ arena: p.arena === false }); WR.net.publishProfile(); }),
+      toggle(p.sparLock ? '雙人房（朋友來了清空怪物；對打已被家長關掉）' : '雙人房（朋友來了清空怪物、一人一邊對打，不會輸）', p.arena !== false, () => { update({ arena: p.arena === false }); WR.net.publishProfile(); }),
       toggle('音效', !muted, () => { const m = !muted; setMuted(m); try { localStorage.setItem('wr-muted', m ? '1' : '0'); } catch { /* private */ } E.setMuted(m); }),
       WR.net.state.user?.google && h('div', { className: 'mb-set' }, h('span', null, '雲端存檔'), h('button', { type: 'button', className: 'wr-mini', onClick: () => syncNow(true).then(() => toast('存檔同步好了！')) }, '立即同步')),
       WR.net.state.user?.google && h('div', { className: 'mb-set' }, h('span', null, '帳號'), h('button', { type: 'button', className: 'wr-mini', onClick: () => WR.net.logout().then(() => toast('已登出。')) }, '登出')),
@@ -21338,7 +21356,7 @@ WR.member = (() => {
           : h('button', { type: 'button', className: 'wr-mini', onClick: ask }, '🔒 家長區'))
         : h('div', { className: 'mb-parent is-open' },
           toggle('連線功能（好友、房間）', p.online !== false, () => { const v = p.online === false; update({ online: v }); if (!v) WR.net.leave(true); }),
-          toggle('鎖住切磋', !!p.sparLock, () => { update({ sparLock: !p.sparLock, spar: p.sparLock ? p.spar : false }); if (!p.sparLock) WR.net.setSpar(false); }),
+          toggle('關掉雙人房對打', !!p.sparLock, () => { update({ sparLock: !p.sparLock }); WR.net.publishProfile(); }),
           toggle('打字聊天', p.chat !== false, () => update({ chat: p.chat === false })),
           toggle('接受好友邀請', p.friendReqs !== false, () => update({ friendReqs: p.friendReqs === false }))));
   }
@@ -21352,15 +21370,12 @@ WR.member = (() => {
     if (p.online === false) return null;
     if (!net.cloud && !/[\\/]dev[\\/]/.test(location.pathname)) return null;
     if (!net.room) return h('div', { className: 'net-bar is-off' }, h('button', { type: 'button', className: 'net-btn net-find', onClick: () => open('friends') }, '👥 找朋友'));
-    const o = WR.net.other();
-    const spar = !!p.spar && !p.sparLock;
     return h(R.Fragment, null,
       h('div', { className: 'net-bar' },
         h('i', { className: 'net-dot is-on', 'aria-hidden': true }),
         h('b', { className: 'net-code', role: 'button', tabIndex: -1, title: '房間邀請碼', onClick: () => open('friends') }, WR.net.showCode(net.room.code)),
         WR.pk && h(WR.pk.Button),
-        h('button', { type: 'button', className: 'net-btn net-emote-open', 'aria-expanded': emo, title: '表情', onClick: () => setEmo(!emo) }, '😀'),
-        h('button', { type: 'button', className: 'net-btn net-spar' + (spar ? ' is-on' : ''), 'aria-pressed': spar, 'aria-label': '切磋', title: '切磋開關', onClick: () => WR.net.setSpar(!spar) }, '⚔ 切磋')),
+        h('button', { type: 'button', className: 'net-btn net-emote-open', 'aria-expanded': emo, title: '表情', onClick: () => setEmo(!emo) }, '😀')),
       emo && h('div', { className: 'net-emotes' }, WR.net.EMOTES.map(([e, say]) => h('button', { key: e, type: 'button', className: 'net-btn', title: say, 'aria-label': say, onClick: () => { if (!WR.net.emote(e)) toast('慢一點，2 秒送一個喔。'); setEmo(false); } }, e))),
       p.chat !== false && h(Chat, { net }));
   }
@@ -21475,8 +21490,10 @@ WR.net = (() => {
   // A dropped connection only marks the player 斷線中 (m/uid/off); the room is given up after this long.
   const GONE_MS = 2 * 60e3;
   // Friendly sparring (no defeat): design/online-gameplay.md §3.
-  const SPAR = { hp: 100, hitstun: 0.25, inv: 0.6, stun: 3, rise: 3, shield: 15, regenWait: 5, regen: 20, arm: 3, flip: 5, grace: 3, slack: 20, dodge: 40,
-    dmg: { attack: 10, proc: 20, skill: 30, ultimate: 50 }, reach: { attack: 72, proc: 96, skill: 180, ultimate: 999 },
+  // 雙人房 對打: health, hit pause, after-hit blink, lying down at 0, come-back blink, slow refill, jump height that
+  // clears A, how far the target may have walked away before a move misses, damage, push-back and the fastest repeat.
+  const SPAR = { hp: 100, hitstun: 0.25, inv: 0.6, down: 2, rise: 2, regenWait: 5, regen: 20, dodge: 40, miss: 70,
+    dmg: { attack: 10, proc: 20, skill: 30, ultimate: 50 },
     knock: { attack: 16, proc: 24, skill: 32, ultimate: 48 }, gap: { attack: 0.3, proc: 0.3, skill: 2.7, ultimate: 20 } };
   const EMOTES = [['👋', '嗨！一起玩吧！'], ['👍', '好厲害！'], ['🎉', '恭喜你！'], ['💪', '再來一場！'], ['🙏', '謝謝你！'], ['😆', '好好玩！']];
   const SUBJ = Object.fromEntries(WR.catalog.SUBJECTS.map((s) => [s.route, s.name]));   // route → name (bank/catalog.json)
@@ -21507,7 +21524,7 @@ WR.net = (() => {
   function me() {
     const p = profile();
     return { nick: WR.member?.nick() ?? '小勇者', hero: WR.rooms.savedHero('zero'), look: WR.member?.myLook?.() ?? 'boy', tier: WR.member?.rank().tier ?? 1,
-      spar: !!p.spar && !p.sparLock, arena: p.arena !== false, st: S.st, subj: S.subj, grade: p.grade ?? 1 };
+      spar: !p.sparLock, arena: p.arena !== false, st: S.st, subj: S.subj, grade: p.grade ?? 1 };
   }
 
   // ------------------------------------------------------- transports ----
@@ -21925,14 +21942,17 @@ WR.net = (() => {
   }
   let myBubble = null;
 
-  // --------------------------------------------------------- sparring ----
+  // ------------------------------------------------------ 對打 (雙人房) ----
+  // In 雙人房 both players fight with every move: A, the B skill and the START ultimate, with the same effects
+  // as against monsters. Nobody loses: at 0 health you fall for a moment, then come back on your own side with
+  // full health, as often as it happens. Parents can switch fighting off (設定 › 家長區 › 鎖住對打).
   let roomW = null, posT = 0, lastPos = '', seq = 0;
   const swingAt = {};
   function attachRoom(w) {
     roomW = w;
     w.peers = S.peers;
-    const prof = profile();
-    w.spar = { hp: SPAR.hp, inv: 0, stun: 0, rise: 0, shield: 0, hitstun: 0, sinceHit: 99, arming: 0, flipT: 0, warnT: 0, kos: [], on: !!prof.spar && !prof.sparLock };
+    w.spar = { hp: SPAR.hp, inv: 0, stun: 0, rise: 0, hitstun: 0, sinceHit: 99, warnT: 0 };
+    if (!w.duel) { w.extraFx = []; w.duel = { me: fighter(w), peers: new Map() }; }
     S.subj = w.lobby.subject;
     const onRoom = (e) => {
       const d = e.detail;
@@ -21951,24 +21971,49 @@ WR.net = (() => {
       status('idle', false);
     };
   }
-  // 切磋 needs both players on; switching on takes 3 s, and switching waits 5 s between changes.
-  function setSpar(on) {
-    const p = profile();
-    if (p.sparLock && on) { toast('家長把切磋鎖住了。'); return false; }
-    const sp = roomW?.spar;
-    if (sp && sp.flipT > 0) { toast(`再等 ${Math.ceil(sp.flipT)} 秒才能切換。`); return false; }
-    WR.member?.update({ spar: on });
-    if (sp) { sp.flipT = SPAR.flip; if (on) sp.arming = SPAR.arm; else { sp.on = false; sp.arming = 0; sendMe({ spar: false }); } }
-    else sendMe({ spar: on });
-    toast(on ? '切磋打開了！打倒只會暈一下。' : '切磋關掉了，招式會穿過你。');
-    changed();
-    return true;
+  // One effects player per fighter, on a stand-in stage whose "hero" is that fighter and whose target is the
+  // other player. The move code is drawn for a target on the right, so a fighter facing left plays in a
+  // mirrored stage (x → W − x) and the engine flips it back when drawing (50-engine safeFx).
+  function fighter(w) {
+    const hero = { cx: WR.HERO_X, footY: WR.GROUND, jumpY: 0, id: 'zero', override: null };
+    const f = { hero, mirror: false, foe: 'zero', fx: null };
+    const drawFoe = (ctx, s, o = {}) => E.drawHeroPortrait(ctx, f.foe, 'hurt', s.cx, s.footY, { t: w.t, poseT: 0, flash: !!o.flash, tint: o.tint, alpha: o.alpha ?? 1, flipX: true });
+    const stage = new Proxy(w, {
+      get(t, k) { return k === 'hero' ? hero : k === 'enemy' || k === 'boss' || k === 'card' ? null : k === 'drawEnemySnapshot' ? drawFoe : t[k]; },
+      set(t, k, v) { if (k !== 'hero') t[k] = v; return true; },
+    });
+    try { f.fx = WR.createFX(stage); } catch (err) { console.warn(err); return null; }
+    w.extraFx.push(f);
+    return f;
   }
+  // One move by attacker a = {cx, jumpY, id, faceLeft} at the other player standing at tx (hero tid).
+  function playMove(f, a, tx, tj, tid, action, onHit) {
+    const hit = onHit ?? (() => {});
+    if (!f?.fx) { hit(); return; }
+    const mirror = !!a.faceLeft, X = (x) => (mirror ? WR.W - x : x);
+    f.mirror = mirror;
+    Object.assign(f.hero, { cx: X(a.cx), jumpY: a.jumpY ?? 0, id: a.id });
+    f.foe = tid;
+    const snap = { kind: 'peer', boss: true, phase: 1, cx: X(tx), footY: WR.GROUND - (tj ?? 0), w: 40, h: 64 };
+    try {
+      if (action === 'skill') f.fx.heroSkill(a.id, snap, null, { onHit: hit });
+      else if (action === 'proc' || action === 'ultimate') f.fx[action](a.id, snap, null, { onHit: hit });
+      else f.fx.attack(a.id, snap, null, { onHit: hit });
+    } catch (err) { console.warn(err); hit(); }
+  }
+  // My fighter's pose / dash offset shown on my real hero (mirrored back when I face left).
+  const OV = { pose: 'idle', poseT: 0, dx: 0, dy: 0, hidden: false, trail: null };
+  function syncOv(w) {
+    const f = w.duel?.me;
+    const o = f?.hero.override;
+    if (o) { Object.assign(OV, o); OV.dx = f.mirror ? -o.dx : o.dx; w.hero.override = OV; }
+    else if (w.hero.override === OV) w.hero.override = null;
+  }
+  const duelBusy = (w) => !!w.duel?.me?.fx?.busy();
   // One room for all subjects: a friend in any practice room (英語、國語、數學) walks around in yours too.
   // Their subject is written beside their name instead of hiding them.
   const sameRoom = (p) => !!p && !!p.subj && !!S.subj;
-  const hittable = (p) => sameRoom(p) && p.spar && !p.st && p.stun <= 0 && (p.rise ?? 0) <= 0 && performance.now() - p.joined > SPAR.grace * 1000;
-  const iCanSpar = (w) => w.spar?.on && w.spar.stun <= 0 && w.spar.shield <= 0 && w.spar.hitstun <= 0 && !S.st;
+  const fighting = (w, p) => !!w?.lobby?.arena && !!p?.spar && !profile().sparLock;
   // 雙人房: a friend is in the room and both kept 設定 › 雙人房 on → the monsters leave the stage,
   // the 邀請方 (host) starts on the left and the 被邀請方 on the right. It stays while the friend answers a stage or
   // looks at a 學科挑戰 result, so the stage doesn't flicker between monsters and no monsters.
@@ -21979,66 +22024,60 @@ WR.net = (() => {
     if (!p || !sameRoom(p) || p.arena === false) return null;
     return { home: S.room.host ? ARENA_HOME : WR.W - ARENA_HOME };
   }
-  // A swing at nothing (no monster, friend out of reach): played here and shown on the friend's screen, never a hit.
+  // A swing at nothing (fighting switched off): played here and shown on the friend's screen, never a hit.
   function swing(w, action) {
     const f = w.hero.faceLeft ? -1 : 1;
     w.hero.override = { pose: 'attack', poseT: 0, net: true, until: 0.45 };
     w.sfx?.('attack');
     send('act', { m: action, x: Math.round(w.hero.cx), f, a: 1 });
   }
-  // A target for this swing: the friend if in reach and nearer than the monster (or behind, when facing left).
-  function peerTarget(w, action) {
-    if (!S.room || !w.spar) return null;
-    const p = other();
-    if (!p || !sameRoom(p)) return null;
-    const f = w.hero.faceLeft ? -1 : 1;
-    const d = (p.cx - w.hero.cx) * f;
-    const reach = SPAR.reach[action === 'attack' ? 'attack' : action] ?? 72;
-    if (d < -8 || d > reach) return null;
-    const near = !w.enemy?.visible || f < 0 || Math.abs(p.cx - w.hero.cx) < Math.abs(w.enemy.cx - w.hero.cx);
-    if (!near) return null;
-    if (!iCanSpar(w) || !hittable(p)) {
-      if (w.spar.warnT <= 0) {
-        w.spar.warnT = 10;
-        toast(!w.spar.on ? '切磋沒開，招式會穿過去。' : p.st === 'quiz' || p.st === 'pk' ? `${p.nick}在答題，先不打擾！` : p.st ? `${p.nick}在休息，先不打擾！` : !p.spar ? `${p.nick}沒開切磋，打不到喔！` : '保護中');
-      }
-      return null;
-    }
-    return p;
-  }
-  // The swing plays here; whether it lands is decided on the friend's screen (design §3.3).
-  function strikePeer(w, action, p) {
-    const sp = w.spar;
-    sp.rise = 0;   // attacking ends the stand-up protection
-    const f = w.hero.faceLeft ? -1 : 1;
-    const pose = action === 'skill' ? 'skill' : action === 'ultimate' ? 'ultimate' : 'attack';
-    w.hero.override = { pose, poseT: 0, net: true, until: action === 'ultimate' ? 0.9 : 0.45 };
-    w.sfx?.(action === 'ultimate' ? 'ultimate' : 'attack');
-    sparks(w, p.cx, WR.GROUND - 40, action);
-    send('act', { m: action, x: Math.round(w.hero.cx), y: Math.round(w.hero.jumpY), f, t: p.uid, seq: ++seq });
-  }
-  const bursts = [];
-  function sparks(w, x, y, action) {
-    const n = action === 'ultimate' ? 16 : action === 'skill' ? 10 : 6;
-    for (let i = 0; i < n; i++) bursts.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.8) * 140, life: 0.4 + Math.random() * 0.3, c: ['#fff6d3', '#ffe37d', '#9fe7ff', '#ff9a8a'][i % 4] });
+  // A move at the friend (called by the practice room in 雙人房). The move plays at once on both screens;
+  // whether it lands is decided on the friend's screen when it reaches them (design §3.3).
+  function duelCast(w, action) {
+    const p = other(), sp = w.spar;
+    if (!S.room || !sp || !w.lobby.arena || !p || !w.duel || sp.stun > 0 || sp.hitstun > 0) return false;
+    const why = profile().sparLock ? '家長關掉了對打，先聊天吧！' : !p.spar ? `${p.nick}的家長關掉了對打，先聊天吧！`
+      : p.st === 'quiz' || p.st === 'pk' ? `${p.nick}在答題，先不打擾！` : p.st ? `${p.nick}在休息，先不打擾！` : '';
+    if (why) { if (sp.warnT <= 0) { sp.warnT = 6; toast(why); } return false; }
+    sp.rise = 0; w.hero.hurtT = 0;   // attacking ends my own come-back protection
+    w.hero.faceLeft = p.cx < w.hero.cx;
+    const tx = Math.round(p.cx);
+    const at = () => ({ m: action, x: Math.round(w.hero.cx), y: Math.round(w.hero.jumpY), f: w.hero.faceLeft ? -1 : 1, tx });
+    send('cast', { ...at(), h: w.hero.id });
+    playMove(w.duel.me, { cx: w.hero.cx, jumpY: w.hero.jumpY, id: w.hero.id, faceLeft: w.hero.faceLeft }, p.cx, p.jumpY, p.hero ?? 'zero', action,
+      () => send('act', { ...at(), t: p.uid, seq: ++seq }));
+    return true;
   }
   function onEvent(from, type, data) {
     const p = S.peers.get(from);
-    if (type === 'act' && p) {
-      p.pose = data.m === 'skill' ? 'skill' : data.m === 'ultimate' ? 'ultimate' : 'attack';
-      p.poseT = 0; p.actT = data.m === 'ultimate' ? 0.9 : 0.45; p.rise = 0;
-      if (!data.a && data.t === S.user?.uid) takeHit(p, data);
+    if (type === 'cast' && p) {
+      p.rise = 0; p.actT = 0;
+      const w = roomW;
+      if (w?.duel && w.lobby.arena) {
+        let f = w.duel.peers.get(from);
+        if (!f) { f = fighter(w); if (f) w.duel.peers.set(from, f); }
+        playMove(f, { cx: data.x, jumpY: data.y ?? 0, id: data.h || p.hero || 'zero', faceLeft: data.f < 0 }, w.hero.cx, w.hero.jumpY, w.hero.id, data.m);
+      }
+    } else if (type === 'act' && p) {
+      if (data.a) {   // a swing at a monster (雙人房 off): shown as a pose
+        p.pose = data.m === 'skill' ? 'skill' : data.m === 'ultimate' ? 'ultimate' : 'attack';
+        p.poseT = 0; p.actT = data.m === 'ultimate' ? 0.9 : 0.45;
+      } else if (data.t === S.user?.uid) takeHit(p, data);
     } else if (type === 'jump' && p) { p.jumpV = 260; }
     else if (type === 'hurt' && p) {
       p.hp = data.hp; p.hurtT = 0.35;
       if (roomW && sameRoom(p)) roomW.fx?.text('-' + data.dmg, Math.round(p.cx - 14), 150, { color: '#ffb778', size: 2 });
       if (roomW && data.m !== 'ultimate') WR.rooms.gain(roomW);
+    } else if (type === 'dodge' && p) {
+      if (roomW && sameRoom(p)) roomW.fx?.text('閃過！', Math.round(p.cx - 22), 150, { color: '#9fe7ff', size: 2 });
     } else if (type === 'hp' && p) { p.hp = data.hp; }
     else if (type === 'ko' && p) {
-      p.hp = 0; p.stun = SPAR.stun; p.hurtT = 0.4;
-      if (data.by === S.user?.uid) { toast(`你讓${p.nick}轉圈圈了！`); WR.member?.bump('ko'); if (roomW && data.m !== 'ultimate') WR.rooms.gain(roomW); }
-    } else if (type === 'up' && p) { p.hp = SPAR.hp; p.stun = 0; p.rise = SPAR.rise; toast(`${p.nick}站起來了！`); }
-    else if (type === 'spar' && p) { p.spar = !!data.on; }
+      p.hp = 0; p.stun = SPAR.down; p.hurtT = 0.4;
+      if (data.by === S.user?.uid) { toast(`你打倒了${p.nick}！`); WR.member?.bump('ko'); if (roomW && data.m !== 'ultimate') WR.rooms.gain(roomW); }
+    } else if (type === 'up' && p) {
+      p.hp = SPAR.hp; p.stun = 0; p.rise = SPAR.rise;
+      if (Number.isFinite(data.x)) { p.cx = p.tx = data.x; }   // back on their own side at once, no slide across the stage
+    }
     else if (type === 'chat' && p) {
       if (profile().chat === false) return;
       const t = cleanChat(data.s);
@@ -22056,46 +22095,51 @@ WR.net = (() => {
   }
   function takeHit(p, data) {
     const w = roomW;
-    if (!w?.spar || !sameRoom(p) || !p.spar) return;
+    if (!w?.spar || !fighting(w, p)) return;
     const sp = w.spar, move = data.m in SPAR.dmg ? data.m : 'attack';
-    if (!iCanSpar(w) || sp.inv > 0 || sp.rise > 0) return;
+    if (sp.stun > 0 || sp.inv > 0 || sp.rise > 0 || (S.st && S.st !== 'idle')) return;
     const now = performance.now() / 1000;
     if (now - (swingAt[move] ?? -99) < SPAR.gap[move]) return;   // faster than the move can repeat: ignore
     swingAt[move] = now;
-    const f = data.f < 0 ? -1 : 1;
-    const d = (w.hero.cx - data.x) * f;
-    if (move !== 'ultimate' && (d < -8 - SPAR.slack || d > SPAR.reach[move] + SPAR.slack)) return;
-    if ((move === 'attack' || move === 'proc') && w.hero.jumpY > SPAR.dodge) return;   // jumped clear
+    const away = move !== 'ultimate' && Number.isFinite(data.tx) && Math.abs(w.hero.cx - data.tx) > SPAR.miss;   // walked out of it
+    if (away || ((move === 'attack' || move === 'proc') && w.hero.jumpY > SPAR.dodge)) {   // or jumped clear
+      w.fx?.text('閃過！', Math.round(w.hero.cx - 22), 150, { color: '#9fe7ff', size: 2 });
+      send('dodge', {});
+      return;
+    }
     const dmg = SPAR.dmg[move];
     sp.hp = Math.max(0, Math.round(sp.hp) - dmg);
     sp.inv = SPAR.inv; sp.hitstun = SPAR.hitstun; sp.sinceHit = 0; sp.regenAcc = 0;
     w.hero.hurtT = 0.35;
-    w.hero.cx = Math.max(41, Math.min(w.lobby.arena ? WR.W - 41 : 258, w.hero.cx + SPAR.knock[move] * (move === 'ultimate' ? Math.sign(w.hero.cx - data.x) || 1 : f)));
+    const back = Math.sign(w.hero.cx - data.x) || (data.f < 0 ? -1 : 1);
+    w.hero.cx = Math.max(41, Math.min(WR.W - 41, w.hero.cx + SPAR.knock[move] * back));
     w.fx?.text('-' + dmg, Math.round(w.hero.cx - 14), 150, { color: '#ff9a8a', size: 2 });
     w.sfx?.('hit');
     if (sp.hp === 0) {
-      sp.stun = SPAR.stun;
-      sp.kos = sp.kos.filter((t) => now - t < 60); sp.kos.push(now);
+      sp.stun = SPAR.down;
       WR.rooms.clearInput(w);
       send('ko', { by: p.uid, m: move, seq: data.seq });
       WR.member?.bump('down');
-      toast('頭暈暈，星星在轉圈…');
+      toast('被打倒了！馬上復活…');
     } else send('hurt', { hp: sp.hp, dmg, m: move, seq: data.seq });
   }
   // Called from the practice-room tick. `auto`: the room is playing itself (💤).
   function roomTick(w, dt, auto) {
     if (w !== roomW || !w.spar) return;
     const sp = w.spar;
-    for (const k of ['inv', 'rise', 'shield', 'hitstun', 'flipT', 'warnT']) sp[k] = Math.max(0, sp[k] - dt);
+    for (const k of ['inv', 'rise', 'hitstun', 'warnT']) sp[k] = Math.max(0, sp[k] - dt);
     sp.sinceHit += dt;
-    if (sp.arming > 0) { sp.arming -= dt; if (sp.arming <= 0) { sp.arming = 0; sp.on = true; sendMe({ spar: true }); send('spar', { on: true }); if (other()?.spar) toast('你們都打開切磋了，開打！'); } }
-    if (sp.stun > 0) {
+    if (sp.stun > 0) {   // knocked down: lie still, then come back on my own side with full health
       sp.stun -= dt;
       w.hero.pose = 'hurt';
       if (sp.stun <= 0) {
-        sp.stun = 0; sp.hp = SPAR.hp; sp.rise = SPAR.rise; send('up', {});
-        if (sp.kos.length >= 2) { sp.shield = SPAR.shield; toast('連續暈倒，送你保護罩！'); }
-        else toast('站起來了，力氣全滿！');
+        sp.stun = 0; sp.hp = SPAR.hp; sp.rise = SPAR.rise; sp.inv = 0;
+        const a = arena(w);
+        if (a) { w.hero.cx = a.home; w.hero.faceLeft = a.home > WR.W / 2; w.hero.jumpY = 0; w.hero.vy = 0; }
+        w.hero.pose = 'idle'; w.hero.poseT = 0; w.hero.hurtT = SPAR.rise;   // blinks while protected
+        lastPos = ''; posT = 0;
+        send('up', { x: Math.round(w.hero.cx) });
+        toast('復活了！再來！');
       }
     } else if (sp.hp < SPAR.hp && sp.sinceHit > SPAR.regenWait) {
       // Whole points only, so a hit can never leave a sliver of health behind.
@@ -22109,6 +22153,7 @@ WR.net = (() => {
     }
     const ov = w.hero.override;
     if (ov?.net) { ov.poseT += dt; if (ov.poseT >= ov.until) w.hero.override = null; }
+    syncOv(w);
     status('idle', !!auto);
     for (const p of S.peers.values()) {
       const k = Math.min(1, dt * 9);
@@ -22121,7 +22166,6 @@ WR.net = (() => {
       if (p.stun > 0) p.stun = Math.max(0, p.stun - dt);
       if (p.actT <= 0 && p.stun <= 0) p.pose = p.jumpY > 1 ? 'jump' : Math.abs(dx) > 2 ? 'run' : (p.pose === 'run' ? 'idle' : p.pose);
     }
-    for (let i = bursts.length - 1; i >= 0; i--) { const b = bursts[i]; b.life -= dt; b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 300 * dt; if (b.life <= 0) bursts.splice(i, 1); }
     if (!S.room) return;
     posT -= dt;
     if (posT > 0) return;
@@ -22184,12 +22228,12 @@ WR.net = (() => {
     ctx.fillStyle = guard ? '#9fe7ff' : hp > 40 ? '#6bffb0' : '#ffb778';
     ctx.fillRect(x - 16, y, Math.round(32 * hp / SPAR.hp), 4);
   }
-  // My own 切磋 health and dizzy stars, drawn over my hero while both of us spar.
+  // My own 對打 health and dizzy stars, drawn over my hero in 雙人房.
   function drawSelf(ctx, w) {
     const sp = w.spar, p = other();
-    if (!sp || w !== roomW || !p || !sameRoom(p) || !sp.on || !p.spar || p.st) return;
+    if (!sp || w !== roomW || !p || !sameRoom(p) || !fighting(w, p) || p.st) return;
     const x = Math.round(w.hero.cx), fy = WR.GROUND - Math.round(w.hero.jumpY);
-    hpBar(ctx, x, fy - 81, sp.hp, sp.shield > 0);
+    hpBar(ctx, x, fy - 81, sp.hp, sp.rise > 0);
     if (sp.stun > 0) {
       ctx.fillStyle = '#ffe37d';
       for (let i = 0; i < 3; i++) { const a = w.t * 6 + i * 2.1; ctx.fillRect(Math.round(x + Math.cos(a) * 12) - 1, Math.round(fy - 66 + Math.sin(a) * 4), 3, 3); }
@@ -22204,31 +22248,30 @@ WR.net = (() => {
       const blink = p.hurtT > 0 && Math.floor(p.hurtT * 16) % 2 === 0;
       // Always drawn solid: the 💤 / 📝 icon over the head already says when the friend is away or answering.
       const dim = p.rise > 0 && Math.floor(now / 90) % 2 ? 0.6 : 1;
-      try { E.drawHeroPortrait(ctx, p.hero, p.stun > 0 ? 'hurt' : p.pose, x, fy, { t: w.t, poseT: p.poseT, flash: blink, alpha: dim, flipX: p.f < 0 }); } catch { /* art optional */ }
+      // While their move plays here, the move's own pose and dash are shown (hidden when the move draws them itself).
+      const fo = w.duel?.peers.get(p.uid), o = fo?.fx?.busy() ? fo.hero.override : null;
+      if (!o?.hidden) {
+        const ox = o ? (fo.mirror ? -o.dx : o.dx) : 0, oy = o ? o.dy : 0;
+        try { E.drawHeroPortrait(ctx, p.hero, p.stun > 0 ? 'hurt' : o ? o.pose : p.pose, x + ox, fy + oy, { t: w.t, poseT: o ? o.poseT : p.poseT, flash: blink, alpha: dim, flipX: o ? fo.mirror : p.f < 0 }); } catch { /* art optional */ }
+      }
       const top = fy - 86;
       const where = p.subj !== S.subj && SUBJ[p.subj] ? '·' + SUBJ[p.subj] : '';
       tag(ctx, (p.nick ?? '朋友') + where, x, top, TIER_COLOR[(p.tier ?? 1) - 1] ?? '#fff');
       // A challenge waiting for my answer: a red ❗ bobs over the friend who sent it.
       const ask = WR.pk?.state.offer?.from === p.uid && !WR.pk.state.offer.again;
-      const icon = ask ? '' : p.st ? ICON[p.st] : p.spar && w.spar?.on ? '⚔' : '';
+      const icon = ask ? '' : p.st ? ICON[p.st] : fighting(w, p) ? '⚔' : '';
       if (ask) bang(ctx, x, top - 14, now);
       if (icon) emoji(ctx, icon, x + 2, top - 15, 12);
-      if (!p.st && p.spar && w.spar?.on) hpBar(ctx, x, top + 5, p.hp, false);
+      if (!p.st && fighting(w, p)) hpBar(ctx, x, top + 5, p.hp, p.rise > 0);
       if (p.stun > 0) {
         ctx.fillStyle = '#ffe37d';
         for (let i = 0; i < 3; i++) { const a = w.t * 6 + i * 2.1; ctx.fillRect(Math.round(x + Math.cos(a) * 12) - 1, Math.round(fy - 66 + Math.sin(a) * 4), 3, 3); }
       }
       if (p.bubble && p.bubble.until > now) { if (p.bubble.talk) speech(ctx, p.bubble.text, x, top - (icon ? 34 : 12)); else emoji(ctx, p.bubble.text, x, top - (icon ? 36 : 16), 16); }
     }
-    for (const b of bursts) { ctx.globalAlpha = Math.min(1, b.life * 3); ctx.fillStyle = b.c; ctx.fillRect(Math.round(b.x), Math.round(b.y), 3, 3); }
     ctx.globalAlpha = 1;
-    // The player's own 切磋 state: arming countdown, health and shield under the hero.
-    const sp = w.spar;
-    if (!sp || !S.room) return;
+    if (!w.spar || !S.room) return;
     const x = Math.round(w.hero.cx);
-    if (sp.arming > 0) tag(ctx, '切磋 ' + Math.ceil(sp.arming), x, WR.GROUND - 92, '#ffd23f');
-    if (sp.on && other()) hpBar(ctx, x, WR.GROUND + 6, sp.hp, sp.shield > 0 || sp.rise > 0);
-    if (sp.shield > 0) emoji(ctx, '🛡', x + 22, WR.GROUND - 70, 12);
     if (myBubble && myBubble.until > now) { if (myBubble.talk) speech(ctx, myBubble.text, x, WR.GROUND - 84); else emoji(ctx, myBubble.text, x, WR.GROUND - 96, 16); }
   }
 
@@ -22268,7 +22311,7 @@ WR.net = (() => {
   async function publishProfile() {
     try {
       const info = me();
-      sendMe({ nick: info.nick, hero: info.hero, look: info.look, tier: info.tier, grade: info.grade, arena: info.arena });
+      sendMe({ nick: info.nick, hero: info.hero, look: info.look, tier: info.tier, grade: info.grade, arena: info.arena, spar: info.spar });
       if (S.user && T && !S.user.guest) await T.profile({ nick: info.nick, hero: info.hero, look: info.look, tier: info.tier, pts: WR.member?.points() ?? 0 });
     } catch (err) { console.warn(err); }
   }
@@ -22298,7 +22341,7 @@ WR.net = (() => {
   const inviteLink = (code) => location.origin + location.pathname + '#join=' + code;
 
   return { inApp: IN_APP, outsideUrl, cleanUrl, useNet, on, send, host, renew, join, leave, ensure, needLogin, google, logout, addFriend, answer, unfriend, block, inviteFriend, takeInvite,
-    attachRoom, roomTick, drawPeers, drawSelf, arena, swing, peerTarget, strikePeer, setSpar, status, emote, say, cleanChat, QUICK, publishProfile, save, load, inviteLink, cleanCode, showCode,
+    attachRoom, roomTick, drawPeers, drawSelf, arena, swing, duelCast, duelBusy, status, emote, say, cleanChat, QUICK, publishProfile, save, load, inviteLink, cleanCode, showCode,
     other, sameRoom, world: () => roomW, SPAR, EMOTES, SUBJ, TIER_COLOR, get state() { return S; }, get cloud() { return S.cloud; } };
 })();
 
