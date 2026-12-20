@@ -4414,8 +4414,14 @@ body:has(.mb-modal) { overflow: hidden; }
 }
 .mb-gate p { margin: 0; font-size: 15px; line-height: 1.65; }
 .mb-gate .wr-start.mb-google:disabled { opacity: .75; cursor: progress; }
-.mb-gate-warn { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 12px; border: 2px solid #b7791f; border-radius: 6px; background: #3a2a10; }
-.mb-gate-warn p { color: #ffe2a8; font-size: 14px; }
+/* in LINE / Facebook: open in the real browser instead of signing in */
+.mb-gate .wr-start.mb-outside { width: 100%; min-height: 48px; margin: 0; font-size: 17px; }
+.mb-gate .mb-copy { min-height: 38px; padding: 6px 16px; }
+.mb-gate .mb-url {
+  box-sizing: border-box; width: 100%; min-height: 40px; padding: 6px 10px;
+  border: 2px solid #5f74d8; border-radius: 4px; background: #060a22; color: #fff;
+  font-size: 13px; text-align: center; -webkit-user-select: all; user-select: all;
+}
 .mb-gate-err { color: #ff9c98; font-weight: 700; }
 .mb-gate .mb-gate-fine { font-size: 12.5px; color: #8796bd; }
 
@@ -21161,8 +21167,6 @@ WR.member = (() => {
   // ------------------------------------------------------ sign-in gate --
   // Cloud mode: nothing opens until a Google sign-in (WR.net.needLogin). Local mode never shows this.
   // Children pass straight through, so net updates re-render only this wrapper, not the game.
-  const UA = navigator.userAgent;
-  const IN_APP = /\bLine\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(UA);
   function Gate({ children }) {
     const net = WR.net.useNet();
     if (!WR.net.needLogin()) return children;
@@ -21171,20 +21175,22 @@ WR.member = (() => {
   function SignIn({ net }) {
     const [busy, setBusy] = R.useState(false);
     const [err, setErr] = R.useState('');
+    const [stuck, setStuck] = R.useState(false);   // an app's own browser we didn't recognise: no pop-ups at all
     const go = async () => {
       E.sfx('click');
       setBusy(true); setErr('');
       try { await WR.net.google(); }
       catch (e) {
-        if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') {
+        if (e?.code === 'auth/operation-not-supported-in-this-environment' || e?.code === 'auth/web-storage-unsupported') setStuck(true);
+        else if (e?.code === 'auth/popup-blocked') setErr('登入視窗被擋住了，請再按一次「用 Google 登入」。');
+        else if (e?.code !== 'auth/popup-closed-by-user' && e?.code !== 'auth/cancelled-popup-request') {
           console.warn(e);
-          setErr(IN_APP ? '這個 App 裡面不能用 Google 登入，請改用 Chrome 或 Safari 打開。' : '登入沒有成功，請再試一次。');
+          setErr('登入沒有成功，請再試一次。');
         }
       }
       setBusy(false);
     };
-    // LINE opens links in its own browser, where Google refuses to sign in; this query asks LINE for the real browser.
-    const outside = () => { const u = new URL(location.href); u.searchParams.set('openExternalBrowser', '1'); location.href = u.href; };
+    if (WR.net.inApp || stuck) return h(OpenOutside, { app: WR.net.inApp });
     return h('main', { className: 'mb-gate' },
       h('div', { className: 'mb-gate-card' },
         h(WR.atlas.Logo),
@@ -21192,11 +21198,39 @@ WR.member = (() => {
         h('p', null, '請爸爸、媽媽或老師幫忙，用 Google 帳號登入。成績會存在雲端，換一台裝置也找得回來。'),
         h('button', { type: 'button', className: 'wr-start mb-google', disabled: busy || !net.ready, onClick: go },
           h(GMark), !net.ready ? '連線中…' : busy ? '登入中…' : '用 Google 登入'),
-        IN_APP && h('div', { className: 'mb-gate-warn' },
-          h('p', null, '在 LINE 或 Facebook 裡面打開時，Google 不讓登入。請改用 Chrome 或 Safari 開這個網址。'),
-          /\bLine\//i.test(UA) && h('button', { type: 'button', className: 'wr-mini', onClick: outside }, '用瀏覽器打開')),
         err && h('p', { className: 'mb-gate-err', role: 'alert' }, err),
         h('p', { className: 'mb-gate-fine' }, '只會用到 Google 帳號的名字和信箱，用來存成績和加好友。')));
+  }
+
+  // Opened inside LINE / Facebook / Instagram / WeChat: no Google button (Google blocks sign-in there).
+  // LINE was already asked to switch to the real browser on load; this card is the fallback if it stayed here.
+  function OpenOutside({ app }) {
+    const [copy, setCopy] = R.useState('');   // '' · 'ok' · 'show' (copy failed: show the address to long-press)
+    const url = WR.net.cleanUrl();
+    const doCopy = async () => {
+      E.sfx('click');
+      try { await navigator.clipboard.writeText(url); setCopy('ok'); }
+      catch {
+        const t = Object.assign(document.createElement('textarea'), { value: url });
+        document.body.appendChild(t); t.select();
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch { /* old webview */ }
+        t.remove();
+        setCopy(ok ? 'ok' : 'show');
+      }
+    };
+    return h('main', { className: 'mb-gate' },
+      h('div', { className: 'mb-gate-card' },
+        h(WR.atlas.Logo),
+        h('h1', null, '歡迎來冒險！'),
+        h('p', null, `${app ? `在 ${app} 裡面` : '在這個 App 裡面'}不能用 Google 登入。請大人幫忙，用手機的瀏覽器（Chrome 或 Safari）打開。`),
+        app === 'LINE' && h('button', { type: 'button', className: 'wr-start mb-outside', onClick: () => { E.sfx('click'); location.href = WR.net.outsideUrl(); } }, '🌐 用瀏覽器打開'),
+        h('button', { type: 'button', className: app === 'LINE' ? 'wr-mini mb-copy' : 'wr-start mb-outside', onClick: doCopy }, copy === 'ok' ? '✓ 網址複製好了' : '📋 複製網址'),
+        copy === 'ok' && h('p', { className: 'mb-gate-fine' }, '打開 Chrome 或 Safari，把網址貼上就可以了。'),
+        copy === 'show' && h('input', { className: 'mb-input mb-url', readOnly: true, value: url, 'aria-label': '網址', onFocus: (e) => e.target.select() }),
+        h('p', { className: 'mb-gate-fine' }, app === 'LINE'
+          ? '沒有跳到瀏覽器的話：點右上角 ⋮ 或右下角 ⋯，選「用預設瀏覽器開啟」。'
+          : '也可以點右上角 ⋯，選「用瀏覽器開啟」。')));
   }
 
   function Friends() {
@@ -21426,6 +21460,16 @@ WR.net = (() => {
   // With the cloud service on, the game opens only after a Google sign-in (no guest accounts).
   // Local mode (no config, or a file:// page) has no sign-in at all.
   const GATE = CLOUD;
+  // Opened inside LINE / Facebook / Instagram / WeChat: Google refuses to sign in in an app's own browser
+  // (disallowed_useragent), so the sign-in page sends the player to Chrome / Safari instead.
+  const UA = navigator.userAgent;
+  const IN_APP = /\bLine\//.test(UA) ? 'LINE' : /FBAN|FBAV|FB_IAB|FBIOS|Messenger/i.test(UA) ? 'Facebook' : /Instagram/i.test(UA) ? 'Instagram' : /MicroMessenger/i.test(UA) ? '微信' : '';
+  const MARK = 'openExternalBrowser';
+  // LINE opens a link carrying ?openExternalBrowser=1 in the phone's own browser; the #join=… invite rides along.
+  const outsideUrl = () => { const u = new URL(location.href); u.searchParams.set(MARK, '1'); return u.href; };
+  const cleanUrl = () => { const u = new URL(location.href); u.searchParams.delete(MARK); return u.href; };
+  if (GATE && IN_APP === 'LINE' && !new URLSearchParams(location.search).has(MARK)) location.replace(outsideUrl());
+  else if (!IN_APP && new URLSearchParams(location.search).has(MARK)) history.replaceState(null, '', cleanUrl());   // a clean address to copy
   const FB = '10.12.2';
   const ROOM_MAX = 2, CODE_TTL = 10 * 60e3, HIDDEN_LEAVE = 5 * 60e3, QUIET_LEAVE = 10 * 60e3;
   // A dropped connection only marks the player 斷線中 (m/uid/off); the room is given up after this long.
@@ -21677,8 +21721,10 @@ WR.net = (() => {
       async google() {
         const provider = new U.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
-        try { await U.signInWithPopup(auth, provider); }
-        catch (err) { if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') await U.signInWithRedirect(auth, provider); else throw err; }
+        // Pop-up only. The redirect fallback can't work here: the sign-in page lives on firebaseapp.com, a different
+        // site from github.io, and browsers keep their storage apart, so it ended on Firebase's English
+        // "missing initial state" page (seen in LINE on an iPhone, 2026-12-20). The sign-in page explains instead.
+        await U.signInWithPopup(auth, provider);
       },
       async logout() { await this.leave(); await U.signOut(auth); },
       async host(code, info) {
@@ -22230,11 +22276,19 @@ WR.net = (() => {
   async function load() { try { return await T?.load?.(); } catch (err) { console.warn(err); return null; } }
 
   // A #join=382915 link joins at once; a signed-in Google player reconnects on load for friends and invites.
+  // The code waits in sessionStorage until the join is tried, so a page that reloads before
+  // the Google sign-in finishes still lands the friend in the room.
+  const PENDING = 'wr-join';
   function boot() {
     const m = /join=(\d{6})/.exec(location.hash + location.search);
-    if (m && allowed()) {
-      history.replaceState(null, '', location.pathname + location.search.replace(/[?&]join=\d{6}/, '') + location.hash.replace(/[#&]?join=\d{6}/, ''));
-      join(m[1]).then((r) => toast(r === 'ok' ? '已加入房間 ' + showCode(m[1]) : r === 'full' ? '這個房間已經滿了。' : r === 'expired' ? '邀請碼過期，請朋友再開一次。' : '找不到房間，再看一次邀請碼。')).catch(() => {});
+    if (GATE && IN_APP) return;
+    let code = m?.[1] ?? null;
+    if (!code) { try { code = sessionStorage.getItem(PENDING); } catch { /* private */ } }
+    if (code && allowed()) {
+      if (m) history.replaceState(null, '', location.pathname + location.search.replace(/[?&]join=\d{6}/, '') + location.hash.replace(/[#&]?join=\d{6}/, ''));
+      try { sessionStorage.setItem(PENDING, code); } catch { /* private */ }
+      const done = () => { try { sessionStorage.removeItem(PENDING); } catch { /* private */ } };
+      join(code).then((r) => { done(); toast(r === 'ok' ? '已加入房間 ' + showCode(code) : r === 'full' ? '這個房間已經滿了。' : r === 'expired' ? '邀請碼過期，請朋友再開一次。' : '找不到房間，再看一次邀請碼。'); }).catch(done);
     } else if (CLOUD && allowed()) {
       try { if (Object.keys(localStorage).some((k) => k.startsWith('firebase:authUser:'))) ensure().catch(() => {}); } catch { /* private */ }
     }
@@ -22243,7 +22297,7 @@ WR.net = (() => {
   window.setTimeout(boot, 400);
   const inviteLink = (code) => location.origin + location.pathname + '#join=' + code;
 
-  return { useNet, on, send, host, renew, join, leave, ensure, needLogin, google, logout, addFriend, answer, unfriend, block, inviteFriend, takeInvite,
+  return { inApp: IN_APP, outsideUrl, cleanUrl, useNet, on, send, host, renew, join, leave, ensure, needLogin, google, logout, addFriend, answer, unfriend, block, inviteFriend, takeInvite,
     attachRoom, roomTick, drawPeers, drawSelf, arena, swing, peerTarget, strikePeer, setSpar, status, emote, say, cleanChat, QUICK, publishProfile, save, load, inviteLink, cleanCode, showCode,
     other, sameRoom, world: () => roomW, SPAR, EMOTES, SUBJ, TIER_COLOR, get state() { return S; }, get cloud() { return S.cloud; } };
 })();
