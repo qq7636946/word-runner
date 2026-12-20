@@ -22033,11 +22033,14 @@ WR.net = (() => {
   }
   // A move at the friend (called by the practice room in 雙人房). The move plays at once on both screens;
   // whether it lands is decided on the friend's screen when it reaches them (design §3.3).
+  // A friend who is only dozing (💤 'idle': no button for a while, or ▶ 自動) can be hit: their room is still
+  // running, so they go down and come back like anyone else. A friend in the menu, in another app, offline,
+  // or answering is left alone: their room isn't running there, so a knock-down could never count back up.
   function duelCast(w, action) {
     const p = other(), sp = w.spar;
     if (!S.room || !sp || !w.lobby.arena || !p || !w.duel || sp.stun > 0 || sp.hitstun > 0) return false;
     const why = profile().sparLock ? '家長關掉了對打，先聊天吧！' : !p.spar ? `${p.nick}的家長關掉了對打，先聊天吧！`
-      : p.st === 'quiz' || p.st === 'pk' ? `${p.nick}在答題，先不打擾！` : p.st ? `${p.nick}在休息，先不打擾！` : '';
+      : p.st === 'quiz' || p.st === 'pk' ? `${p.nick}在答題，先不打擾！` : p.st && p.st !== 'idle' ? `${p.nick}在休息，先不打擾！` : '';
     if (why) { if (sp.warnT <= 0) { sp.warnT = 6; toast(why); } return false; }
     sp.rise = 0; w.hero.hurtT = 0;   // attacking ends my own come-back protection
     w.hero.faceLeft = p.cx < w.hero.cx;
