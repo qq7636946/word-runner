@@ -18101,12 +18101,55 @@ WR.rooms = (() => {
   const names = ['左移','右移','跳躍','普攻','技能','大招'];
   const hints = ['A','D','W','J','K','L'];
 
+  const heroListeners = new Set();
+  const heroCache = new Map();
+  const heroAccount = () => WR.net?.state.user?.google ? WR.net.state.user.uid : null;
+  const heroKey = uid => uid ? 'wr-hero:' + uid : 'wr-hero';
+
   function savedHero(fallback) {
+    const key = heroKey(heroAccount());
     try {
-      const id=localStorage.getItem('wr-hero');
-      if(WR.heroArt.ids.includes(id))return id;
+      const id = heroCache.get(key) ?? localStorage.getItem(key);
+      if (WR.heroArt.ids.includes(id)) return id;
     } catch {}
     return fallback;
+  }
+
+  function applyHero(id, uid) {
+    if (!WR.heroArt.ids.includes(id) || heroAccount() !== uid) return;
+    const key = heroKey(uid);
+    if (heroCache.get(key) === id) return;
+    heroCache.set(key, id);
+    try { localStorage.setItem(key, id); } catch {}
+    heroListeners.forEach(update => update());
+  }
+
+  function migrateHero(uid) {
+    try {
+      const owner = localStorage.getItem('wr-hero-owner');
+      if (owner && owner !== uid) return;
+      // The pre-sync preference belonged to the browser. Claim it at most once.
+      localStorage.setItem('wr-hero-owner', uid);
+      if (!savedHero(null)) applyHero(localStorage.getItem('wr-hero'), uid);
+    } catch {}
+  }
+
+  function chooseHero(id) {
+    const uid = heroAccount();
+    applyHero(id, uid);
+    if (uid && WR.heroArt.ids.includes(id)) WR.net.saveHero(id);
+  }
+
+  function useHero(active = true) {
+    const [id, setId] = R.useState(() => savedHero('zero'));
+    R.useLayoutEffect(() => {
+      if (!active) return;
+      const update = () => setId(savedHero('zero'));
+      heroListeners.add(update);
+      update();
+      return () => heroListeners.delete(update);
+    }, [active]);
+    return id;
   }
   function equip(w,id) {
     if(!WR.heroArt.ids.includes(id)||w.hero.id===id)return;
@@ -18598,7 +18641,7 @@ WR.rooms = (() => {
       active && WR.member && h(WR.member.RoomBar));
   }
   function gain(w) { const p=w.lobby.player; p.charge=Math.min(MAX,p.charge+1); w.lobby.update?.(); }
-  return {create,tick,bind,snapshot,equip,savedHero,handlePad,clearInput,Stage,command,release,gain};
+  return {create,tick,bind,snapshot,equip,savedHero,chooseHero,applyHero,migrateHero,useHero,handlePad,clearInput,Stage,command,release,gain};
 })();
 
 
@@ -18619,7 +18662,6 @@ WR.Mandarin = (() => {
     const [home, setHome] = R.useState(true);
     const [mode, setMode] = R.useState('zhuyin');
     const [count, setCount] = R.useState(0);
-    const [hero, setHero] = R.useState(() => WR.rooms.savedHero('zero'));
     const [place, foe, name] = ZH_FOES[mode];
     const {record, stats} = WR.app.useHistory('chinese');
     const look = WR.app.useShell();
@@ -18627,13 +18669,11 @@ WR.Mandarin = (() => {
     const [course, setCourse] = WR.quiz.useCourse('zh', 'adv');
     const grade = course.sem !== 'adv';
     const [g1, setG1] = R.useState(null);
+    const hero = WR.rooms.useHero(home && !g1);
     const startG1 = (unit) => { WR.engine.unlockAudio(); setG1(WR.quiz.makeRun({subj:'zh', ...course, ...(unit ? {unit, sem:course.sem==='adv'?WR.catalog.playable('zh'):course.sem} : {})})); };
     const g1s = WR.quiz.useSession({run:g1, heroId:hero, panelRef:panel, onExit:() => setG1(null), onAgain:() => startG1(), onRecord:record});
     const g1Foe = grade && WR.quiz.nextFoe('zh', course);
-    const menu = WR.app.useHome(panel, hero, id => {
-      WR.rooms.equip(practice.current, id);
-      setHero(id);
-    }, g1Foe ? g1Foe.place : place, g1Foe ? g1Foe.boss : foe, grade ? WR.quiz.misses('zh').length : count, g1Foe ? g1Foe.name : name);
+    const menu = WR.app.useHome(panel, hero, g1Foe ? g1Foe.place : place, g1Foe ? g1Foe.boss : foe, grade ? WR.quiz.misses('zh').length : count, g1Foe ? g1Foe.name : name);
     const active = R.useRef(true);
     active.current = menu.tab === 'play' && !g1;
     const gradeHome = home && !g1 && grade && menu.tab === 'play';
@@ -18642,6 +18682,7 @@ WR.Mandarin = (() => {
     const scene = R.useMemo(() => h('div',{className:'zh-island',dangerouslySetInnerHTML:stage}),[]);
     const controls = R.useMemo(() => h('div',{className:'zh-island zh-controls',dangerouslySetInnerHTML:deck}),[]);
     R.useLayoutEffect(() => attach(input, {practice,active,panel,setMode,setHome,setCount,record,setTab:menu.setTab,openHeroes:menu.openHeroes,cycleShell:look.cycle}), []);
+    R.useLayoutEffect(() => WR.rooms.equip(practice.current, hero), [hero]);
     // Online bar (「👥 找朋友」, room code, emotes, chat, challenge): English and math get it from
     // WR.rooms.Stage; this stage is native HTML, so the bar gets its own small React root in #stageWrap.
     R.useLayoutEffect(() => {
@@ -20254,7 +20295,6 @@ WR.MathQuest = (() => {
         const a=n%7+2,b=n%8+2;
         return {text:[a+' + '+b+' = '+(a+b),'△ 三角形',a+' × '+b+' = '+a*b,'2, 4, 6, 8'][modeRef.current]};
     }),[]);
-    const [hero, setHero] = R.useState(practice.hero.id);
     const [misses, setMisses] = R.useState(() => {
       try { const saved=JSON.parse(localStorage.getItem('wr-math-wrong')); if(Array.isArray(saved)) return saved; } catch {}
       return [];
@@ -20268,13 +20308,12 @@ WR.MathQuest = (() => {
     const [course,setCourse]=WR.quiz.useCourse('math','adv');
     const grade=course.sem!=='adv';
     const [g1,setG1]=R.useState(null);
+    const hero = WR.rooms.useHero(home && !g1);
+    R.useLayoutEffect(() => WR.rooms.equip(practice, hero), [practice, hero]);
     const startG1=()=>{ E.unlockAudio(); setG1(WR.quiz.makeRun({subj:'math',...course})); };
     const g1s=WR.quiz.useSession({run:g1,heroId:hero,panelRef:panel,onExit:()=>setG1(null),onAgain:startG1,onRecord:record});
     const foe=grade?WR.quiz.nextFoe('math',course):{place:modes[mode],boss:WR.encounters.at('math',mode*8+7).kind,name:undefined};
-    const menu=WR.app.useHome(panel,hero,id=>{
-      WR.rooms.equip(practice,id);
-      setHero(id);
-    },foe.place,foe.boss,grade?WR.quiz.misses('math').length:misses.length,foe.name);
+    const menu=WR.app.useHome(panel,hero,foe.place,foe.boss,grade?WR.quiz.misses('math').length:misses.length,foe.name);
     const stage=R.useMemo(()=>{
       if(home) return practice;
       const w=E.createWorld({theme:'desert',heroId:practice.hero.id,demo:true});
@@ -22138,15 +22177,69 @@ WR.net = (() => {
     const app = A.initializeApp(CFG);
     const auth = U.getAuth(app);
     const db = D.getDatabase(app);
-    const { ref, set, update, remove, get, push, onValue, onChildAdded, onDisconnect, serverTimestamp, query, orderByKey, startAfter, limitToLast } = D;
+    const { ref, set, update, remove, get, push, onValue, onChildAdded, onDisconnect, serverTimestamp, query, orderByKey, startAfter, limitToLast, runTransaction } = D;
     let uid = null, room = null, offs = [], friendOffs = new Map(), userOffs = [], skew = 0;
+    let heroWatch = null;
     const stopRoom = () => { offs.forEach((f) => f()); offs = []; };
-    const stopUser = () => { userOffs.forEach((f) => f()); userOffs = []; friendOffs.forEach((f) => f()); friendOffs.clear(); };
+    const stopUser = () => {
+      heroWatch?.resolve(false);
+      heroWatch = null;
+      userOffs.forEach((f) => f()); userOffs = [];
+      friendOffs.forEach((f) => f()); friendOffs.clear();
+    };
     // Friend requests wait in a mailbox keyed by the address; only that verified Google account can read or clear it.
     const mkey = (e) => String(e ?? '').trim().toLowerCase().replace(/\./g, ',');
     let mine = '';
     onValue(ref(db, '.info/serverTimeOffset'), (s) => { skew = s.val() ?? 0; });
     const now = () => Date.now() + skew;
+
+    function watchHero(account) {
+      WR.rooms.migrateHero(account);
+      const path = ref(db, 'users/' + account);
+      const field = ref(db, 'users/' + account + '/selectedHero');
+      const watch = { account, path, serial: 0, pending: false, seeded: false };
+      watch.ready = new Promise(resolve => { watch.resolve = resolve; });
+      heroWatch = watch;
+      userOffs.push(onValue(path, snapshot => {
+        if (heroWatch !== watch) return;
+        const data = snapshot.val();
+        watch.latest = data?.selectedHero;
+        watch.hasNick = typeof data?.nick === 'string';
+        watch.resolve(true);
+        if (watch.pending) return;
+        if (watch.latest != null) {
+          WR.rooms.applyHero(watch.latest, account);
+        } else if (!watch.seeded && watch.hasNick) {
+          const id = WR.rooms.savedHero(null) ?? data.hero;
+          if (!WR.heroArt.ids.includes(id)) return;
+          watch.seeded = true;
+          // Seed only the first time, even when two devices log in together.
+          runTransaction(field, current => current === null && heroWatch === watch ? id : undefined,
+            { applyLocally: false }).catch(error => console.warn(error));
+        }
+      }, error => {
+        watch.resolve(false);
+        console.warn(error);
+      }));
+    }
+
+    async function saveHero(id) {
+      const watch = heroWatch;
+      if (!watch) return;
+      const serial = ++watch.serial;
+      watch.pending = true;
+      try {
+        const ready = await watch.ready;
+        if (heroWatch !== watch || watch.serial !== serial) return;
+        if (!ready) throw Error('hero preference unavailable');
+        // A fresh account needs a nickname to satisfy the existing profile rule.
+        const patch = watch.hasNick ? { selectedHero: id } : { nick: WR.member.nick(), selectedHero: id };
+        await update(watch.path, patch);
+        if (heroWatch === watch && watch.serial === serial) WR.rooms.applyHero(watch.latest ?? id, watch.account);
+      } finally {
+        if (watch.serial === serial) watch.pending = false;
+      }
+    }
 
     function watchUser(u) {
       stopUser();
@@ -22159,6 +22252,7 @@ WR.net = (() => {
         if (room) rejoin();
       }));
       if (u.isAnonymous) { cb.friends([]); cb.requests([]); cb.invites([]); return; }
+      watchHero(u.uid);
       mine = mkey(u.email);
       if (mine) userOffs.push(onValue(ref(db, 'mailreq/' + mine), (s) => cb.requests(Object.entries(s.val() ?? {})
         .filter(([, v]) => !v.at || now() - v.at < 7 * 864e5).map(([id, v]) => ({ uid: id, nick: v.nick, hero: v.hero, look: v.look, tier: v.tier })))));
@@ -22299,6 +22393,7 @@ WR.net = (() => {
       async invite(id, code, nick, look) { await set(ref(db, `inv/${id}/${uid}`), { code, nick, look: look ?? 'boy', at: serverTimestamp() }); },
       async clearInvite(from) { await remove(ref(db, `inv/${uid}/${from}`)); },
       async profile(info) { if (uid) await update(ref(db, 'users/' + uid), { ...info, at: serverTimestamp() }); },
+      saveHero,
       async save(blob) { if (uid && !auth.currentUser?.isAnonymous) await set(ref(db, 'saves/' + uid), { ...blob, at: serverTimestamp() }); },
       async load() { return uid && !auth.currentUser?.isAnonymous ? (await get(ref(db, 'saves/' + uid))).val() : null; },
     };
@@ -22835,6 +22930,12 @@ WR.net = (() => {
   }
   async function save(blob) { try { await T?.save(blob); } catch (err) { console.warn(err); } }
   async function load() { try { return await T?.load?.(); } catch (err) { console.warn(err); return null; } }
+  function saveHero(id) {
+    T?.saveHero?.(id).catch(error => {
+      console.warn(error);
+      toast('英雄已儲存在這台裝置，雲端同步暫時失敗。');
+    });
+  }
 
   // A #join=382915 link joins at once; a signed-in Google player reconnects on load for friends and invites.
   // The code waits in sessionStorage until the join is tried, so a page that reloads before
@@ -22859,7 +22960,7 @@ WR.net = (() => {
   const inviteLink = (code) => location.origin + location.pathname + '#join=' + code;
 
   return { inApp: IN_APP, outsideUrl, cleanUrl, useNet, on, send, host, renew, join, leave, ensure, needLogin, google, logout, addFriend, answer, unfriend, block, inviteFriend, takeInvite,
-    attachRoom, roomTick, drawPeers, drawSelf, arena, swing, duelCast, duelBusy, status, emote, say, cleanChat, QUICK, publishProfile, save, load, inviteLink, cleanCode, showCode,
+    attachRoom, roomTick, drawPeers, drawSelf, arena, swing, duelCast, duelBusy, status, emote, say, cleanChat, QUICK, publishProfile, save, load, saveHero, inviteLink, cleanCode, showCode,
     other, sameRoom, world: () => roomW, SPAR, EMOTES, SUBJ, TIER_COLOR, get state() { return S; }, get cloud() { return S.cloud; } };
 })();
 
@@ -23553,7 +23654,7 @@ WR.pk = (() => {
   function useActive() { const st = useStore(); return st.duel; }
   function Screen({ duel }) {
     const look = WR.app.useShell();
-    const heroId = WR.rooms.savedHero('zero');
+    const [heroId] = R.useState(() => WR.rooms.savedHero('zero'));
     const exit = () => { quit(); if (location.hash !== HASH[duel.spec.subj] && !location.hash) location.hash = HASH[duel.spec.subj]; };
     return h(WR.quiz.Screen, { run: duel.run, heroId, shell: look.shell, duel, onExit: exit, onAgain: again });
   }
@@ -24003,7 +24104,7 @@ WR.app = (() => {
   }
 
   // All subjects share the selection stage, current hero details and navigation.
-  function useHome(panelRef, heroId, onHero, place, bossKind, mistakeCount, foeName) {
+  function useHome(panelRef, heroId, place, bossKind, mistakeCount, foeName) {
     const [tab, setTab] = R.useState('play');
     const [preview, setPreview] = R.useState(null);
     const shownId = tab === 'heroes' && preview ? preview : heroId;
@@ -24023,8 +24124,7 @@ WR.app = (() => {
       rosterRef.current?.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
     };
     const confirmHero = id => {
-      setPref('wr-hero', id);
-      if (id !== heroId) onHero(id);
+      WR.rooms.chooseHero(id);
       E.unlockAudio();
       E.sfx('ready');
       focusAfterTab.current = 'room';
@@ -24157,7 +24257,7 @@ WR.app = (() => {
     return {record, stats};
   }
 
-  function HomeScreen({ data, mode, setMode, difficulty, setDifficulty, heroId, setHeroId, shell, cycleShell, setShell, onStart, onReview, onPracticeMistakes, onReset, saveError, nextTheme, muted, onToggleMute, course, setCourse, onStartG1, g1Stats }) {
+  function HomeScreen({ data, mode, setMode, difficulty, setDifficulty, heroId, shell, cycleShell, setShell, onStart, onReview, onPracticeMistakes, onReset, saveError, nextTheme, muted, onToggleMute, course, setCourse, onStartG1, g1Stats }) {
     // Textbook stages (bank/en-*.json, any grade); 'adv' keeps the 3000-word proficiency levels.
     const grade = course.sem !== 'adv';
     const panelRef = R.useRef(null);
@@ -24186,7 +24286,7 @@ WR.app = (() => {
     }, [progress]);
     const next = E.themeOf(nextTheme);
     const foe = grade ? WR.quiz.nextFoe('en', course) : { place: next.name, boss: next.boss, name: undefined };
-    const menu = useHome(panelRef, heroId, setHeroId, foe.place, foe.boss, grade ? WR.quiz.misses('en').length : derived.mistakes.length, foe.name);
+    const menu = useHome(panelRef, heroId, foe.place, foe.boss, grade ? WR.quiz.misses('en').length : derived.mistakes.length, foe.name);
     // 課本模式: the practice room shows the textbook's own words (「cat／貓」), not the 3000-word list.
     R.useLayoutEffect(() => {
       const base = w.lobby.baseCardFor ??= w.lobby.cardFor;
@@ -24408,7 +24508,7 @@ WR.app = (() => {
     const [mode, setModeS] = R.useState(() => getPref('wr-mode', 'mixed'));
     const [difficulty, setDiffS] = R.useState(() => Number(getPref('wr-difficulty', '2')) || 2);
     const [muted, setMuted] = R.useState(() => getPref('wr-muted', '0') === '1');
-    const [heroId, setHeroS] = R.useState(() => WR.rooms.savedHero('zero'));
+    const heroId = WR.rooms.useHero(screen === 'home');
     const [shell, setShellS] = R.useState(() => { const v = getPref('wr-shell', 'classic'); return SHELLS.some((s) => s.id === v) ? v : 'classic'; });
     const [questions, setQuestions] = R.useState([]);
     const [theme, setTheme] = R.useState('forest');
@@ -24431,7 +24531,6 @@ WR.app = (() => {
     const nextTheme = (THEME_ORDER.includes(WR.devTheme) && WR.devTheme) || THEME_ORDER[(data.stats.gamesPlayed ?? 0) % THEME_ORDER.length] || 'forest';
     const setMode = (m) => { setModeS(m); setPref('wr-mode', m); };
     const setDifficulty = (d) => { setDiffS(d); setPref('wr-difficulty', String(d)); };
-    const setHeroId = setHeroS;
     const setShell = (s) => { setShellS(s); setPref('wr-shell', s); E.sfx('click'); };
     const cycleShell = () => { const i = SHELLS.findIndex((s) => s.id === shell); setShell(SHELLS[(i + 1) % SHELLS.length].id); };
     const toggleMute = () => setMuted((m) => { setPref('wr-muted', m ? '0' : '1'); E.setMuted(!m); return !m; });
@@ -24464,7 +24563,7 @@ WR.app = (() => {
       return h(ResultScreen, { key: `r${gameKey}`, result, saveError, streakDays: data.stats.streakDays, onAgain: () => start(lastMode, lastOnly ?? undefined), onHome: () => setScreen('home'), shell, theme, heroId });
     }
     return h(HomeScreen, {
-      data, mode, setMode, difficulty, setDifficulty, heroId, setHeroId, shell, cycleShell, setShell, saveError, nextTheme, muted, onToggleMute: toggleMute,
+      data, mode, setMode, difficulty, setDifficulty, heroId, shell, cycleShell, setShell, saveError, nextTheme, muted, onToggleMute: toggleMute,
       course, setCourse, onStartG1: startG1, g1Stats: g1History.stats,
       onStart: () => start(mode),
       onReview: (due) => start('review', new Set(due.map((p) => p.word))),
