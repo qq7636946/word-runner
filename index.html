@@ -26031,7 +26031,7 @@ WR.app = (() => {
           ? h('p', { className: 'wr-note' }, '離線版執行中：不用網路，進度存在這台電腦的瀏覽器裡（不與網頁版同步）。')
           : h('div', { className: 'wr-note' },
             h('button', { type: 'button', className: 'wr-start wr-start-sm', onClick: downloadOffline }, '⬇ 下載離線版 Word-Runner.html'),
-            h('p', null, '下載後放進 ', h('code', null, 'G:\\我的雲端硬碟\\2026_專案資料夾\\遊戲\\en'), '，雙擊就能玩，不用網路。'))));
+            h('p', null, '下載後雙擊就能玩，不用網路。'))));
     } else if (tab === 'heroes') {
       body = menu.heroes;
     } else if (tab === 'mistakes') {
